@@ -8,5 +8,11 @@ export default defineConfig({
     globals: true,
     include: ['src/**/*.{test,spec}.{js,jsx}'],
     setupFiles: './src/setupTests.js',
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{js,jsx}'],
+      exclude: ['src/**/*.test.{js,jsx}', 'src/setupTests.js', 'src/index.js'],
+      thresholds: { branches: 80, lines: 80 },
+    },
   },
 });

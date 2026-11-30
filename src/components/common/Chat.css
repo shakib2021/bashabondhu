@@ -563,6 +563,88 @@
   grid-column: 1 / -1;
 }
 
+.chat-marketplace-offers {
+  display: grid;
+  gap: 9px;
+  padding: 12px 18px;
+  border-bottom: 1px solid #e8eee8;
+  background: #f8fbf7;
+}
+
+.chat-marketplace-offers-heading,
+.chat-marketplace-offer > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chat-marketplace-offers-heading > strong,
+.chat-marketplace-offer > div:first-child > strong {
+  color: #344d3e;
+  font-size: 11px;
+}
+
+.chat-marketplace-offers > p {
+  margin: 0;
+  color: #748077;
+  font-size: 10px;
+}
+
+.chat-marketplace-offer {
+  padding: 9px 10px;
+  border: 1px solid #e3ebe3;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.chat-marketplace-sold,
+.chat-marketplace-offer-status {
+  color: #896b25;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.chat-marketplace-sold,
+.chat-marketplace-offer-status.is-accepted {
+  color: #287b59;
+}
+
+.chat-marketplace-offer-status.is-rejected {
+  color: #a64c43;
+}
+
+.chat-marketplace-offer-actions {
+  display: flex;
+  gap: 7px;
+  margin-top: 7px;
+}
+
+.chat-marketplace-offer-actions button {
+  min-height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: #287b59;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.chat-marketplace-offer-actions button.is-reject {
+  border: 1px solid #ead8d5;
+  background: #fff;
+  color: #a64c43;
+}
+
+.chat-marketplace-offer-actions button:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
 .chat-message-list {
   display: flex;
   min-height: 0;

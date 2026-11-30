@@ -8,28 +8,12 @@ import {
   getMyMarketplaceItems,
   getMyMarketplaceOffers,
   markMarketplaceItemSold,
-  respondToMarketplaceOffer,
 } from '../../utils/marketplaceApi';
 import './Marketplace.css';
 
 const formatPrice = (value) => `৳${Number(value).toLocaleString('en-BD')}`;
 
-function SellerOffer({ itemId, offer, onRespond }) {
-  const [errorMessage, setErrorMessage] = useState('');
-  const [isResponding, setIsResponding] = useState(false);
-
-  const respond = async (status) => {
-    setErrorMessage('');
-    setIsResponding(true);
-    try {
-      await onRespond(itemId, offer._id, { status });
-    } catch (error) {
-      setErrorMessage(error.message || 'Could not respond to this offer.');
-    } finally {
-      setIsResponding(false);
-    }
-  };
-
+function SellerOffer({ offer }) {
   return (
     <article className="marketplace-offer-card">
       <div className="marketplace-offer-heading">
@@ -37,19 +21,6 @@ function SellerOffer({ itemId, offer, onRespond }) {
         <span className={`marketplace-status is-${offer.status}`}>{offer.status}</span>
       </div>
       <p className="marketplace-offer-amount">{formatPrice(offer.amount)}</p>
-      {offer.status === 'pending' && (
-        <div className="marketplace-respond-form">
-          {errorMessage && <p className="marketplace-form-error" role="alert">{errorMessage}</p>}
-          <div className="marketplace-offer-actions">
-            <button type="button" onClick={() => respond('accepted')} disabled={isResponding}>
-              Accept offer
-            </button>
-            <button className="marketplace-reject-button" type="button" onClick={() => respond('rejected')} disabled={isResponding}>
-              Reject
-            </button>
-          </div>
-        </div>
-      )}
     </article>
   );
 }
@@ -82,20 +53,6 @@ function MyMarketplace() {
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
-
-  const handleRespond = async (itemId, offerId, response) => {
-    const updatedOffer = await respondToMarketplaceOffer(itemId, offerId, response);
-    setItems((current) => current.map((item) => (
-      String(item._id) !== String(itemId)
-        ? item
-        : {
-          ...item,
-          offers: item.offers.map((offer) => (
-            String(offer._id) === String(offerId) ? updatedOffer : offer
-          )),
-        }
-    )));
-  };
 
   const handleMarkSold = async (itemId) => {
     setActionErrorMessage('');
@@ -160,9 +117,7 @@ function MyMarketplace() {
                       {item.offers?.length
                         ? item.offers.map((offer) => (
                           <SellerOffer
-                            itemId={item._id}
                             offer={offer}
-                            onRespond={handleRespond}
                             key={offer._id}
                           />
                         ))

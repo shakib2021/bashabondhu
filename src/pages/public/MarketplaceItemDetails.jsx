@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, House } from 'lucide-react';
 import Navbar from '../../components/common/Navbar';
 import Footer from '../../components/common/Footer';
@@ -12,12 +12,14 @@ import {
   createMarketplaceOffer,
   getMarketplaceItem,
 } from '../../utils/marketplaceApi';
+import { startChat } from '../../utils/chatApi';
 import './Marketplace.css';
 
 const formatPrice = (value) => `৳${Number(value).toLocaleString('en-BD')}`;
 
 function MarketplaceItemDetails() {
   const { itemId } = useParams();
+  const navigate = useNavigate();
   const session = getStoredUser();
   const [item, setItem] = useState(null);
   const [status, setStatus] = useState('loading');
@@ -59,10 +61,22 @@ function MarketplaceItemDetails() {
     setIsSubmitting(true);
     try {
       await createMarketplaceOffer(itemId, { amount: Number(offerAmount) });
-      setOfferAmount('');
-      setNotice('Your offer has been sent to the seller.');
     } catch (error) {
       setNotice(error.message || 'Could not send your offer.');
+      setIsSubmitting(false);
+      return;
+    }
+
+    try {
+      const conversation = await startChat(
+        'marketplace',
+        itemId,
+        `I'd like to offer ${formatPrice(Number(offerAmount))} for ${item.title}.`,
+      );
+      setOfferAmount('');
+      navigate(`/messages?conversation=${encodeURIComponent(conversation.id)}`);
+    } catch (error) {
+      setNotice(`Your offer was sent, but a conversation could not be started: ${error.message || 'Please try messaging the seller.'}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -176,8 +190,8 @@ function MarketplaceItemDetails() {
               )}
               {session?.id === item.sellerId && (
                 <div className="marketplace-owner-note">
-                  <p>This is your listing. Manage buyer offers from your marketplace workspace.</p>
-                  <Link to="/marketplace/my-listings">Manage my listings</Link>
+                  <p>This is your listing. Respond to buyer offers from your messages.</p>
+                  <Link to="/messages">Open messages</Link>
                 </div>
               )}
               {item.status === 'available' && session?.id !== item.sellerId && (

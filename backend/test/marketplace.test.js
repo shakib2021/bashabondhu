@@ -7,9 +7,11 @@ const { createApp } = require('../src/app');
 const sellerId = '650000000000000000000101';
 const buyerId = '650000000000000000000102';
 const itemId = '650000000000000000000103';
+const secondBuyerId = '650000000000000000000105';
 const users = new Map([
   [sellerId, { _id: sellerId, fullName: 'Tenant Seller', email: 'seller@example.com', role: 'tenant', accountStatus: 'active' }],
   [buyerId, { _id: buyerId, fullName: 'Owner Buyer', email: 'buyer@example.com', role: 'owner', accountStatus: 'active' }],
+  [secondBuyerId, { _id: secondBuyerId, fullName: 'Second Buyer', email: 'second@example.com', role: 'tenant', accountStatus: 'active' }],
 ]);
 const items = [];
 
@@ -17,6 +19,9 @@ function createMarketplaceModel() {
   const matches = (item, query) => Object.entries(query).every(([field, value]) => {
     if (field === 'offers.buyerId') {
       return item.offers.some((offer) => String(offer.buyerId) === String(value));
+    }
+    if (value && Array.isArray(value.$in)) {
+      return value.$in.includes(item[field]);
     }
     return String(item[field]) === String(value);
   });
@@ -170,13 +175,27 @@ test('lets users of different roles offer and respond to listings', async () => 
 
   const offerId = '650000000000000000000104';
   item.offers[0]._id = offerId;
+  item.offers.push({
+    _id: '650000000000000000000106',
+    buyerId: secondBuyerId,
+    buyerName: 'Second Buyer',
+    amount: 1900,
+    status: 'pending',
+  });
   const sellerResponse = await request(app)
     .patch(`/api/marketplace/items/${itemId}/offers/${offerId}`)
     .set(auth('seller-token'))
     .send({ status: 'accepted' });
   assert.equal(sellerResponse.status, 200);
   assert.equal(sellerResponse.body.offer.status, 'accepted');
+  assert.equal(item.status, 'sold');
   assert.equal(users.get(buyerId).notifications[0].type, 'marketplace-offer-decision');
+  assert.equal(item.offers[1].status, 'rejected');
+  assert.equal(users.get(secondBuyerId).notifications[0].title, 'Your offer was rejected');
+
+  const publicItemsResponse = await request(app).get('/api/marketplace/items');
+  assert.equal(publicItemsResponse.status, 200);
+  assert.equal(publicItemsResponse.body.items[0].status, 'sold');
 
   const soldResponse = await request(app)
     .patch(`/api/marketplace/items/${itemId}/status`)
@@ -184,6 +203,42 @@ test('lets users of different roles offer and respond to listings', async () => 
     .send({ status: 'sold' });
   assert.equal(soldResponse.status, 200);
   assert.equal(soldResponse.body.item.status, 'sold');
+});
+
+test('rejects invalid, self-directed, and sold-item marketplace offers', async () => {
+  const invalidItemResponse = await request(app)
+    .post('/api/marketplace/items/not-an-id/offers')
+    .set(auth('buyer-token'))
+    .send({ amount: 100 });
+  assert.equal(invalidItemResponse.status, 404);
+
+  const item = await marketplaceItems.create({
+    title: 'Desk lamp',
+    price: 1200,
+    condition: 'Good',
+    location: 'Dhanmondi',
+    sellerId,
+    sellerName: 'Tenant Seller',
+  });
+
+  const ownOfferResponse = await request(app)
+    .post(`/api/marketplace/items/${itemId}/offers`)
+    .set(auth('seller-token'))
+    .send({ amount: 1000 });
+  assert.equal(ownOfferResponse.status, 403);
+
+  const invalidAmountResponse = await request(app)
+    .post(`/api/marketplace/items/${itemId}/offers`)
+    .set(auth('buyer-token'))
+    .send({ amount: 0 });
+  assert.equal(invalidAmountResponse.status, 400);
+
+  item.status = 'sold';
+  const soldItemResponse = await request(app)
+    .post(`/api/marketplace/items/${itemId}/offers`)
+    .set(auth('buyer-token'))
+    .send({ amount: 1000 });
+  assert.equal(soldItemResponse.status, 409);
 });
 
 test('allows comments and replies and notifies the item seller and comment author', async () => {
@@ -223,7 +278,7 @@ test('allows comments and replies and notifies the item seller and comment autho
   assert.equal(notificationsResponse.body.notifications[0].type, 'reply');
 });
 
-test('keeps marketplace browsing public and only returns available items', async () => {
+test('keeps available and sold marketplace listings visible to the public', async () => {
   await marketplaceItems.create({
     title: 'Available lamp',
     price: 1000,
@@ -245,7 +300,8 @@ test('keeps marketplace browsing public and only returns available items', async
   const response = await request(app).get('/api/marketplace/items');
 
   assert.equal(response.status, 200);
-  assert.deepEqual(response.body.items.map((item) => item.title), ['Available lamp']);
+  assert.deepEqual(response.body.items.map((item) => item.title), ['Available lamp', 'Sold table']);
+  assert.equal(response.body.items[1].status, 'sold');
   assert.equal(Object.hasOwn(response.body.items[0], 'offers'), false);
 });
 

@@ -244,6 +244,7 @@ function Marketplace() {
                       ? <img src={item.images[0]} alt={item.title} />
                       : <span className="marketplace-card-placeholder" aria-hidden="true"><ShoppingBag /></span>}
                     <span className="marketplace-condition">{item.condition}</span>
+                    {item.status === 'sold' && <span className="marketplace-status is-sold">Sold</span>}
                   </div>
                   <div className="marketplace-card-copy">
                     <div className="marketplace-card-top">

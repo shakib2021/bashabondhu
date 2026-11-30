@@ -12,6 +12,7 @@ import {
   getOwnerContactDetails,
 } from '../../utils/propertyApi';
 import { createVisitRequest, getMyVisitRequest } from '../../utils/visitRequestApi';
+import { getMyMarketplaceItems, respondToMarketplaceOffer } from '../../utils/marketplaceApi';
 import '../../components/common/Chat.css';
 
 const SOCKET_ORIGIN = (process.env.REACT_APP_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
@@ -28,6 +29,10 @@ function formatVisitTime(value) {
   return Number.isNaN(date.getTime())
     ? 'Invalid date'
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function formatPrice(value) {
+  return `৳${Number(value).toLocaleString('en-BD')}`;
 }
 
 function ChatInbox() {
@@ -49,6 +54,12 @@ function ChatInbox() {
   const [visitDateTime, setVisitDateTime] = useState('');
   const [visitRequestError, setVisitRequestError] = useState('');
   const [isRequestingVisit, setIsRequestingVisit] = useState(false);
+  const [marketplaceOffers, setMarketplaceOffers] = useState([]);
+  const [marketplaceOffersLoading, setMarketplaceOffersLoading] = useState(false);
+  const [marketplaceOffersError, setMarketplaceOffersError] = useState('');
+  const [marketplaceItemStatus, setMarketplaceItemStatus] = useState('');
+  const [respondingOfferId, setRespondingOfferId] = useState('');
+  const [offerActionError, setOfferActionError] = useState('');
   const endOfMessagesRef = useRef(null);
   const contactRequestVersionRef = useRef(0);
   const visitRequestVersionRef = useRef(0);
@@ -270,6 +281,50 @@ function ChatInbox() {
   ]);
 
   useEffect(() => {
+    if (!activeChatId || activeChat?.listingType !== 'marketplace') {
+      setMarketplaceOffers([]);
+      setMarketplaceOffersError('');
+      setOfferActionError('');
+      setMarketplaceItemStatus('');
+      setMarketplaceOffersLoading(false);
+      return undefined;
+    }
+
+    let isMounted = true;
+    setMarketplaceOffers([]);
+    setMarketplaceOffersError('');
+    setOfferActionError('');
+    setMarketplaceItemStatus('');
+    setMarketplaceOffersLoading(true);
+    getMyMarketplaceItems()
+      .then((items) => {
+        if (!isMounted) return;
+        const item = items.find((entry) => String(entry._id) === String(activeChat.listingId));
+        if (!item) return;
+        setMarketplaceItemStatus(item.status);
+        setMarketplaceOffers((item.offers || []).filter(
+          (offer) => String(offer.buyerId) === String(activeChat.otherParticipant.id),
+        ));
+      })
+      .catch((loadError) => {
+        if (isMounted) {
+          setMarketplaceOffersError(loadError.message || 'Could not load offers for this conversation.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setMarketplaceOffersLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    activeChatId,
+    activeChat?.listingId,
+    activeChat?.listingType,
+    activeChat?.otherParticipant.id,
+  ]);
+
+  useEffect(() => {
     endOfMessagesRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
   }, [messages]);
 
@@ -340,6 +395,36 @@ function ChatInbox() {
       }
     } finally {
       setIsRequestingContact(false);
+    }
+  };
+
+  const handleMarketplaceOfferResponse = async (offerId, responseStatus) => {
+    if (!activeChat) return;
+    const conversationId = activeChat.id;
+    setRespondingOfferId(offerId);
+    setOfferActionError('');
+    try {
+      const updatedOffer = await respondToMarketplaceOffer(
+        activeChat.listingId,
+        offerId,
+        { status: responseStatus },
+      );
+      if (activeChatIdRef.current === conversationId) {
+        setMarketplaceOffers((current) => current.map((offer) => {
+          if (String(offer._id) === String(offerId)) return updatedOffer;
+          if (responseStatus === 'accepted' && offer.status === 'pending') {
+            return { ...offer, status: 'rejected' };
+          }
+          return offer;
+        }));
+        if (responseStatus === 'accepted') setMarketplaceItemStatus('sold');
+      }
+    } catch (responseError) {
+      if (activeChatIdRef.current === conversationId) {
+        setOfferActionError(responseError.message || 'Could not respond to this offer.');
+      }
+    } finally {
+      setRespondingOfferId('');
     }
   };
 
@@ -494,6 +579,49 @@ function ChatInbox() {
                       )}
                       {visitRequestError && <p className="chat-error" role="alert">{visitRequestError}</p>}
                     </section>
+                  )}
+                  {activeChat.listingType === 'marketplace' && (
+                    (marketplaceOffersLoading
+                      || marketplaceOffersError
+                      || marketplaceOffers.length > 0
+                      || marketplaceItemStatus === 'sold') && (
+                      <section className="chat-marketplace-offers" aria-labelledby="chat-marketplace-offers-title">
+                        <div className="chat-marketplace-offers-heading">
+                          <strong id="chat-marketplace-offers-title">Offers for this item</strong>
+                          {marketplaceItemStatus === 'sold' && <span className="chat-marketplace-sold">Sold</span>}
+                        </div>
+                        {marketplaceOffersLoading && <p>Loading offers…</p>}
+                        {marketplaceOffersError && <p className="chat-error" role="alert">{marketplaceOffersError}</p>}
+                        {offerActionError && <p className="chat-error" role="alert">{offerActionError}</p>}
+                        {marketplaceOffers.map((offer) => (
+                          <article className="chat-marketplace-offer" key={offer._id}>
+                            <div>
+                              <strong>{formatPrice(offer.amount)}</strong>
+                              <span className={`chat-marketplace-offer-status is-${offer.status}`}>{offer.status}</span>
+                            </div>
+                            {offer.status === 'pending' && marketplaceItemStatus !== 'sold' && (
+                              <div className="chat-marketplace-offer-actions">
+                                <button
+                                  type="button"
+                                  disabled={Boolean(respondingOfferId)}
+                                  onClick={() => handleMarketplaceOfferResponse(offer._id, 'accepted')}
+                                >
+                                  {respondingOfferId === offer._id ? 'Responding…' : 'Accept offer'}
+                                </button>
+                                <button
+                                  className="is-reject"
+                                  type="button"
+                                  disabled={Boolean(respondingOfferId)}
+                                  onClick={() => handleMarketplaceOfferResponse(offer._id, 'rejected')}
+                                >
+                                  Reject offer
+                                </button>
+                              </div>
+                            )}
+                          </article>
+                        ))}
+                      </section>
+                    )
                   )}
                   <div className="chat-message-list" aria-live="polite">
                     {messages.length ? messages.map((message) => {

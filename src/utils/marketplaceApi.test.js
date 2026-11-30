@@ -4,7 +4,12 @@ import {
   createMarketplaceComment,
   createMarketplaceOffer,
   createMarketplaceCommentReply,
+  getMarketplaceItem,
   getMarketplaceItems,
+  getMyMarketplaceItems,
+  getMyMarketplaceOffers,
+  markMarketplaceItemSold,
+  respondToMarketplaceOffer,
 } from './marketplaceApi';
 import { saveUserProfile } from './authStorage';
 
@@ -89,4 +94,80 @@ test('posts marketplace comments and replies through separate comment endpoints'
     'http://localhost:5000/api/marketplace/items/item-id/comments/comment-id/replies',
     expect.objectContaining({ method: 'POST' }),
   );
+});
+
+test('loads marketplace details, seller listings, buyer offers, and updates offer or item status', async () => {
+  const fetchMock = vi.spyOn(global, 'fetch')
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        item: { _id: 'item-id', images: ['/api/marketplace/images/item-id/photo'] },
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        items: [{ _id: 'item-id', images: ['/api/marketplace/images/item-id/photo'] }],
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        offers: [{ offer: { _id: 'offer-id' }, item: { _id: 'item-id', images: ['/api/marketplace/images/item-id/photo'] } }],
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ success: true, offer: { _id: 'offer-id', status: 'accepted' } }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ success: true, item: { _id: 'item-id', images: [] } }),
+    });
+
+  const detail = await getMarketplaceItem('item/id');
+  const [listing] = await getMyMarketplaceItems();
+  const [buyerOffer] = await getMyMarketplaceOffers();
+  const updatedOffer = await respondToMarketplaceOffer('item/id', 'offer/id', { status: 'accepted' });
+  const soldItem = await markMarketplaceItemSold('item/id');
+
+  expect(detail.images[0]).toBe('http://localhost:5000/api/marketplace/images/item-id/photo');
+  expect(listing.images[0]).toBe('http://localhost:5000/api/marketplace/images/item-id/photo');
+  expect(buyerOffer.item.images[0]).toBe('http://localhost:5000/api/marketplace/images/item-id/photo');
+  expect(updatedOffer.status).toBe('accepted');
+  expect(soldItem._id).toBe('item-id');
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    4,
+    'http://localhost:5000/api/marketplace/items/item%2Fid/offers/offer%2Fid',
+    expect.objectContaining({ method: 'PATCH' }),
+  );
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    5,
+    'http://localhost:5000/api/marketplace/items/item%2Fid/status',
+    expect.objectContaining({
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'sold' }),
+    }),
+  );
+});
+
+test('rejects invalid marketplace responses and requires a session for seller actions', async () => {
+  const fetchMock = vi.spyOn(global, 'fetch')
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, items: null }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, item: null }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, items: null }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, offers: null }) });
+
+  await expect(getMarketplaceItems()).rejects.toThrow('The backend returned an invalid marketplace list.');
+  await expect(getMarketplaceItem('item-id')).rejects.toThrow('The backend returned invalid item details.');
+  await expect(getMyMarketplaceItems()).rejects.toThrow('The backend returned an invalid marketplace list.');
+  await expect(getMyMarketplaceOffers()).rejects.toThrow('The backend returned an invalid offer list.');
+
+  localStorage.clear();
+  await expect(getMyMarketplaceItems()).rejects.toThrow('Sign in to use the marketplace.');
+  await expect(markMarketplaceItemSold('item-id')).rejects.toThrow('Sign in to use the marketplace.');
+  expect(fetchMock).toHaveBeenCalledTimes(4);
 });

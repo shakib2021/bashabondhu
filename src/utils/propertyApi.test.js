@@ -1,5 +1,17 @@
 import { vi } from 'vitest';
-import { createProperty, deleteProperty, updateProperty } from './propertyApi';
+import {
+  createContactRequest,
+  createProperty,
+  createPropertyComment,
+  createPropertyCommentReply,
+  deleteProperty,
+  getMyContactRequest,
+  getMyProperties,
+  getOwnerContactDetails,
+  getPublicProperties,
+  getPublicProperty,
+  updateProperty,
+} from './propertyApi';
 
 const originalFetch = global.fetch;
 
@@ -80,4 +92,80 @@ test('deletes an owner listing using the authenticated API', async () => {
       headers: { Authorization: 'Bearer owner-token' },
     }),
   );
+});
+
+test('loads public and owner listings and supports property discussion and contact requests', async () => {
+  global.fetch = vi.fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        properties: [{ _id: 'mine', images: ['/api/property-images/mine/photo'] }],
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        properties: [{ _id: 'public', images: ['/api/property-images/public/photo'] }],
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        property: { _id: 'detail', images: [], comments: [] },
+      }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, comment: { _id: 'comment' } }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, reply: { _id: 'reply' } }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, contactRequest: null }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, owner: { fullName: 'Owner' } }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, contactRequest: { status: 'pending' } }) });
+
+  const [myProperties] = await getMyProperties();
+  const [publicProperty] = await getPublicProperties();
+  expect(myProperties.images[0]).toBe('http://localhost:5000/api/property-images/mine/photo');
+  expect(publicProperty.images[0]).toBe('http://localhost:5000/api/property-images/public/photo');
+  await expect(getPublicProperty('detail/1')).resolves.toMatchObject({ _id: 'detail', comments: [] });
+  await expect(createPropertyComment('detail/1', 'Question')).resolves.toEqual({ _id: 'comment' });
+  await expect(createPropertyCommentReply('detail/1', 'comment/1', 'Answer')).resolves.toEqual({ _id: 'reply' });
+  await expect(getMyContactRequest('detail/1')).resolves.toBeNull();
+  await expect(getOwnerContactDetails('detail/1')).resolves.toEqual({ fullName: 'Owner' });
+  await expect(createContactRequest('detail/1')).resolves.toEqual({ status: 'pending' });
+
+  expect(global.fetch).toHaveBeenNthCalledWith(
+    4,
+    'http://localhost:5000/api/properties/detail%2F1/comments',
+    expect.objectContaining({ method: 'POST' }),
+  );
+  expect(global.fetch).toHaveBeenNthCalledWith(
+    5,
+    'http://localhost:5000/api/properties/detail%2F1/comments/comment%2F1/replies',
+    expect.objectContaining({ method: 'POST' }),
+  );
+});
+
+test('rejects invalid property responses and handles requests without a session', async () => {
+  global.fetch = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, properties: null }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, property: { comments: null } }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, owner: null }) });
+
+  await expect(getMyProperties()).rejects.toThrow('The backend returned an invalid property list. Please try again.');
+  await expect(getPublicProperty('property-id')).rejects.toThrow(
+    'The backend returned invalid property details. Please try again.',
+  );
+  await expect(getOwnerContactDetails('property-id')).rejects.toThrow(
+    'The backend returned invalid owner contact details.',
+  );
+
+  localStorage.removeItem('bashabondhu.user');
+  await expect(getMyContactRequest('property-id')).resolves.toBeNull();
+  await expect(createPropertyComment('property-id', 'Question')).rejects.toThrow('Sign in to leave a comment.');
+  await expect(createPropertyCommentReply('property-id', 'comment-id', 'Answer')).rejects.toThrow(
+    'Sign in to reply to a comment.',
+  );
+  await expect(getOwnerContactDetails('property-id')).rejects.toThrow('Sign in to view owner contact details.');
+  await expect(createContactRequest('property-id')).rejects.toThrow('Sign in as a tenant to request contact.');
 });

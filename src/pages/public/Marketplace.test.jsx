@@ -120,6 +120,30 @@ test('shows actual marketplace posts in the carousel with controls', async () =>
   expect(within(carousel).getByRole('button', { name: 'Show marketplace listing 2' })).toBeInTheDocument();
 });
 
+test('keeps sold listings visible and labels them as sold', async () => {
+  getMarketplaceItems.mockResolvedValueOnce([
+    {
+      _id: 'sold-chair-id',
+      title: 'Sold chair',
+      price: 1800,
+      condition: 'Good',
+      location: 'Uttara, Dhaka',
+      status: 'sold',
+      images: [],
+    },
+  ]);
+  render(
+    <MemoryRouter>
+      <Marketplace />
+    </MemoryRouter>,
+  );
+
+  await waitFor(() => expect(document.querySelectorAll('.marketplace-card')).toHaveLength(1));
+  const soldCard = document.querySelector('.marketplace-grid .marketplace-card');
+  expect(soldCard).toHaveAttribute('href', '/marketplace/items/sold-chair-id');
+  expect(within(soldCard).getByText('Sold')).toBeInTheDocument();
+});
+
 test('filters listings by area and can return to all areas', async () => {
   render(
     <MemoryRouter>

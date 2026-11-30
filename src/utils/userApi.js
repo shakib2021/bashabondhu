@@ -22,7 +22,7 @@ export async function getUserInfo(email) {
   }
 
   const result = await requestApi('/users/me', { token: session.token });
-  return normalizeUser(result.user, email);
+  return normalizeUser(result.user, session.email);
 }
 
 export async function updateUserInfo(updates) {

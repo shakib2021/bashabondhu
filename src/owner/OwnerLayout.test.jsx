@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { getStoredUser } from '../utils/authStorage';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { clearUserProfile, getStoredUser } from '../utils/authStorage';
 import { createProperty, deleteProperty, getMyProperties, updateProperty } from '../utils/propertyApi';
 import { getNotifications, markNotificationRead } from '../utils/notificationApi';
 import { getOwnerContactRequests, updateContactRequest } from '../utils/contactRequestApi';
@@ -16,6 +16,7 @@ const mockMaybeSingle = vi.fn();
 const originalFetch = global.fetch;
 
 vi.mock('../utils/authStorage', () => ({
+  clearUserProfile: vi.fn(),
   getStoredUser: vi.fn(),
 }));
 
@@ -36,9 +37,14 @@ vi.mock('../utils/contactRequestApi', () => ({
   updateContactRequest: vi.fn(),
 }));
 
-function renderOwnerRoutes() {
+function LoginDestination() {
+  const location = useLocation();
+  return <p>Login page {location.state?.from}</p>;
+}
+
+function renderOwnerRoutes(initialEntries = ['/owner']) {
   return render(
-    <MemoryRouter initialEntries={['/owner']}>
+    <MemoryRouter initialEntries={initialEntries}>
       <Routes>
         <Route path="/owner" element={<OwnerLayout />}>
           <Route index element={<OwnerDashboard />} />
@@ -50,13 +56,14 @@ function renderOwnerRoutes() {
         </Route>
         <Route path="/properties/:propertyId" element={<p>Property detail</p>} />
         <Route path="/tenant/dashboard" element={<p>Tenant dashboard</p>} />
-        <Route path="/login" element={<p>Login page</p>} />
+        <Route path="/login" element={<LoginDestination />} />
       </Routes>
     </MemoryRouter>,
   );
 }
 
 beforeEach(() => {
+  clearUserProfile.mockReset();
   getNotifications.mockResolvedValue([]);
   markNotificationRead.mockResolvedValue({ isRead: true });
   getOwnerContactRequests.mockResolvedValue([]);
@@ -119,7 +126,7 @@ test('opens notifications and the owner profile from the top bar', async () => {
 
   expect(await screen.findByRole('heading', { name: /welcome home, mina/i })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
-  expect(screen.getByText('You’re all caught up.')).toBeInTheDocument();
+  expect(await screen.findByText('You’re all caught up.')).toBeInTheDocument();
   fireEvent.click(within(document.querySelector('.owner-topbar')).getByRole('link', { name: 'My profile' }));
   expect(await screen.findByRole('heading', { name: 'My profile' })).toBeInTheDocument();
   expect(screen.getByRole('region', { name: 'Owner profile summary' })).toHaveTextContent('owner@example.com');
@@ -238,6 +245,35 @@ test('redirects signed-in non-owners away from the owner workspace', async () =>
   renderOwnerRoutes();
 
   expect(await screen.findByText('Tenant dashboard')).toBeInTheDocument();
+});
+
+test('redirects signed-out owners to login and preserves their requested location', async () => {
+  getStoredUser.mockReturnValue(null);
+
+  renderOwnerRoutes(['/owner/properties?status=available']);
+
+  expect(await screen.findByText('Login page /owner/properties?status=available')).toBeInTheDocument();
+});
+
+test('shows profile loading errors', async () => {
+  mockMaybeSingle.mockRejectedValueOnce(new Error('Profile service unavailable.'));
+  getStoredUser.mockReturnValue({ id: 'mongo-owner', email: 'owner@example.com', role: 'owner', token: 'signed-token' });
+
+  renderOwnerRoutes();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Profile service unavailable.');
+});
+
+test('clears the owner session before navigating to login', async () => {
+  getStoredUser.mockReturnValue({ id: 'mongo-owner', email: 'owner@example.com', role: 'owner', token: 'signed-token' });
+
+  renderOwnerRoutes();
+
+  expect(await screen.findByRole('heading', { name: /welcome home, mina/i })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /sign out/i }));
+
+  expect(clearUserProfile).toHaveBeenCalledOnce();
+  expect(await screen.findByText('Login page')).toBeInTheDocument();
 });
 
 test('posts a property and shows its saved listing details', async () => {

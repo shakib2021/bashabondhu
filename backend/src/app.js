@@ -2516,7 +2516,7 @@ function createApp({
 
   app.get('/api/marketplace/items', async (req, res, next) => {
     try {
-      const items = await MarketplaceItemModel.find({ status: 'available' })
+      const items = await MarketplaceItemModel.find({ status: { $in: ['available', 'sold'] } })
         .sort({ createdAt: -1 })
         .lean();
       const search = String(req.query.search || '').trim().toLowerCase();
@@ -2865,6 +2865,21 @@ function createApp({
         }
       }
       offer.status = req.body.status;
+      if (req.body.status === 'accepted') {
+        item.status = 'sold';
+        for (const otherOffer of item.offers) {
+          if (otherOffer !== offer && otherOffer.status === 'pending') {
+            otherOffer.status = 'rejected';
+            await saveNotification(otherOffer.buyerId, user, {
+              type: 'marketplace-offer-decision',
+              title: 'Your offer was rejected',
+              message: `${item.title}: another offer was accepted by the seller.`,
+              marketplaceItemId: item._id,
+              itemTitle: item.title,
+            });
+          }
+        }
+      }
       await item.save();
       await saveNotification(offer.buyerId, user, {
         type: 'marketplace-offer-decision',

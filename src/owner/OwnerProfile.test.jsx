@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
-import { getOwnerVerification } from '../utils/ownerVerificationApi';
+import { getOwnerVerification, submitOwnerVerification } from '../utils/ownerVerificationApi';
 import { updateUserInfo } from '../utils/userApi';
 import OwnerProfile from './OwnerProfile';
 
@@ -49,6 +49,7 @@ function renderOwnerProfile(onProfileUpdate = vi.fn()) {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   getOwnerVerification.mockResolvedValue({ status: 'unverified' });
 });
 
@@ -100,4 +101,60 @@ test('keeps the profile form open and shows an error when saving fails', async (
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your profile.');
   expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+});
+
+test('requires a valid web URL before saving an owner profile image', async () => {
+  renderOwnerProfile();
+  await screen.findByRole('heading', { name: 'My profile' });
+  fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+  const imageInput = screen.getByPlaceholderText('https://example.com/profile.jpg');
+  fireEvent.change(imageInput, { target: { value: 'not a URL' } });
+  fireEvent.submit(imageInput.closest('form'));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid profile image URL.');
+  expect(updateUserInfo).not.toHaveBeenCalled();
+});
+
+test('submits a rejected owner verification and then shows its pending status', async () => {
+  getOwnerVerification.mockResolvedValue({
+    status: 'rejected',
+    rejectionReason: 'The image is blurry.',
+  });
+  submitOwnerVerification.mockResolvedValue({ status: 'pending' });
+
+  renderOwnerProfile();
+  expect(await screen.findByRole('status')).toHaveTextContent(/The image is blurry/i);
+  fireEvent.change(screen.getByLabelText('Name printed on NID'), {
+    target: { value: 'Mina Rahman' },
+  });
+  fireEvent.change(screen.getByLabelText(/NID number/), { target: { value: '1234567890' } });
+  fireEvent.change(screen.getByLabelText(/NID front side/), {
+    target: { files: [new File(['front'], 'front.png', { type: 'image/png' })] },
+  });
+  fireEvent.change(screen.getByLabelText(/NID back side/), {
+    target: { files: [new File(['back'], 'back.png', { type: 'image/png' })] },
+  });
+  fireEvent.submit(screen.getByRole('button', { name: 'Submit for review' }).closest('form'));
+
+  expect(submitOwnerVerification).toHaveBeenCalled();
+  expect(await screen.findByText(/Your NID is being reviewed/i)).toBeInTheDocument();
+  expect(submitOwnerVerification).toHaveBeenCalledWith(expect.objectContaining({
+    nidName: 'Mina Rahman',
+    nidNumber: '1234567890',
+    frontImage: expect.any(File),
+    backImage: expect.any(File),
+  }));
+  expect(screen.queryByRole('button', { name: 'Submit for review' })).not.toBeInTheDocument();
+});
+
+test('shows an already verified owner and handles verification load and submit failures', async () => {
+  getOwnerVerification.mockResolvedValueOnce({ status: 'approved' });
+  const { unmount } = renderOwnerProfile();
+  expect(await screen.findByText(/Your identity has been verified/i)).toBeInTheDocument();
+  expect(screen.getAllByText('Verified owner')).toHaveLength(2);
+  unmount();
+
+  getOwnerVerification.mockRejectedValueOnce(new Error('Verification service is unavailable.'));
+  renderOwnerProfile();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Verification service is unavailable.');
 });

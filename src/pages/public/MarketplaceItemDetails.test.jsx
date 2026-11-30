@@ -6,6 +6,7 @@ import { saveUserProfile } from '../../utils/authStorage';
 import {
   createMarketplaceComment,
   createMarketplaceCommentReply,
+  createMarketplaceOffer,
   getMarketplaceItem,
 } from '../../utils/marketplaceApi';
 import { startChat } from '../../utils/chatApi';
@@ -54,7 +55,31 @@ beforeEach(() => {
     author: 'Buyer',
     text: 'Thanks!',
   });
+  createMarketplaceOffer.mockResolvedValue({ amount: 900 });
   startChat.mockResolvedValue({ id: 'conversation-id' });
+});
+
+test('creates an offer and starts a product conversation with the offered amount', async () => {
+  render(
+    <MemoryRouter initialEntries={['/marketplace/items/item-id']}>
+      <Routes>
+        <Route path="/marketplace/items/:itemId" element={<MarketplaceItemDetails />} />
+        <Route path="/messages" element={<p>Conversation opened</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  await screen.findByRole('heading', { name: 'Desk lamp' });
+  fireEvent.change(screen.getByLabelText('Your offer (৳)'), { target: { value: '900' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send offer' }));
+
+  expect(await screen.findByText('Conversation opened')).toBeInTheDocument();
+  expect(createMarketplaceOffer).toHaveBeenCalledWith('item-id', { amount: 900 });
+  expect(startChat).toHaveBeenCalledWith(
+    'marketplace',
+    'item-id',
+    "I'd like to offer ৳900 for Desk lamp.",
+  );
 });
 
 test('offers private seller chat alongside public comments and replies', async () => {
@@ -95,4 +120,121 @@ test('offers private seller chat alongside public comments and replies', async (
   await waitFor(() => {
     expect(startChat).toHaveBeenCalledWith('marketplace', 'item-id', 'Could I pick this up today?');
   });
+});
+
+test('shows a useful notice when an offer is rejected or cannot start a conversation', async () => {
+  createMarketplaceOffer.mockRejectedValueOnce(new Error('Offers are paused.'));
+  render(
+    <MemoryRouter initialEntries={['/marketplace/items/item-id']}>
+      <Routes>
+        <Route path="/marketplace/items/:itemId" element={<MarketplaceItemDetails />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await screen.findByRole('heading', { name: 'Desk lamp' });
+  fireEvent.change(screen.getByLabelText('Your offer (৳)'), { target: { value: '800' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send offer' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Offers are paused.');
+  expect(startChat).not.toHaveBeenCalled();
+
+  createMarketplaceOffer.mockResolvedValueOnce({ amount: 800 });
+  startChat.mockRejectedValueOnce(new Error('Chat service is unavailable.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Send offer' }));
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Your offer was sent, but a conversation could not be started: Chat service is unavailable.',
+  );
+});
+
+test('shows the sign-in prompt for visitors and an owner notice on the seller’s own item', async () => {
+  localStorage.clear();
+  const visitorRender = render(
+    <MemoryRouter initialEntries={['/marketplace/items/item-id']}>
+      <Routes>
+        <Route path="/marketplace/items/:itemId" element={<MarketplaceItemDetails />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  await screen.findByRole('heading', { name: 'Desk lamp' });
+  expect(screen.getByRole('link', { name: 'Sign in to make an offer' })).toHaveAttribute(
+    'href',
+    '/login',
+  );
+  expect(screen.getByText(/to join the conversation/)).toBeInTheDocument();
+  visitorRender.unmount();
+
+  saveUserProfile(
+    { id: 'seller-id', email: 'seller@example.com' },
+    { fullName: 'Seller' },
+    'tenant',
+    'seller-token',
+  );
+  getMarketplaceItem.mockResolvedValueOnce({
+    _id: 'item-id',
+    sellerId: 'seller-id',
+    title: 'Desk lamp',
+    price: 1200,
+    status: 'sold',
+    images: ['https://example.com/lamp.png'],
+    comments: [],
+  });
+  const { unmount } = render(
+    <MemoryRouter initialEntries={['/marketplace/items/item-id']}>
+      <Routes>
+        <Route path="/marketplace/items/:itemId" element={<MarketplaceItemDetails />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText('Sold')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Desk lamp, view 1' })).toHaveAttribute(
+    'src',
+    'https://example.com/lamp.png',
+  );
+  expect(screen.queryByRole('heading', { name: 'Make an offer' })).not.toBeInTheDocument();
+  expect(screen.getByText('This is your listing. Respond to buyer offers from your messages.')).toBeInTheDocument();
+  unmount();
+});
+
+test('keeps existing comments visible when posting a comment or reply fails', async () => {
+  getMarketplaceItem.mockResolvedValueOnce({
+    _id: 'item-id',
+    sellerId: 'seller-id',
+    sellerName: 'Seller',
+    title: 'Desk lamp',
+    price: 1200,
+    condition: 'Good',
+    location: 'Dhanmondi',
+    status: 'available',
+    images: [],
+    comments: [{
+      _id: 'comment-id',
+      author: 'Buyer',
+      text: 'Is pickup available?',
+      createdAt: '',
+      replies: [{ author: 'Seller', text: 'Yes, this week.', createdAt: '' }],
+    }],
+  });
+  createMarketplaceComment.mockRejectedValueOnce(new Error('Comment could not be posted.'));
+  createMarketplaceCommentReply.mockRejectedValueOnce(new Error('Reply could not be posted.'));
+  render(
+    <MemoryRouter initialEntries={['/marketplace/items/item-id']}>
+      <Routes>
+        <Route path="/marketplace/items/:itemId" element={<MarketplaceItemDetails />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findAllByText('Recently')).toHaveLength(2);
+  expect(screen.getByText('Yes, this week.')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Share a question or comment'), {
+    target: { value: 'A new question' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Post comment' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Comment could not be posted.');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
+  fireEvent.change(screen.getByLabelText('Reply to Buyer'), { target: { value: 'A reply' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Post reply' }));
+  expect(await screen.findByText('Reply could not be posted.')).toBeInTheDocument();
+  expect(screen.getByText('Is pickup available?')).toBeInTheDocument();
 });

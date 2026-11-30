@@ -3,7 +3,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AdminUserDetails from './AdminUserDetails';
 import AdminUsers from './AdminUsers';
-import { getAdminUserDetails, getAdminUsers, warnAdminUser } from '../utils/adminApi';
+import {
+  getAdminUserDetails,
+  getAdminUsers,
+  updateAdminUserStatus,
+  warnAdminUser,
+} from '../utils/adminApi';
 
 vi.mock('../utils/adminApi', () => ({
   getAdminUserDetails: vi.fn(),
@@ -15,6 +20,7 @@ vi.mock('../utils/adminApi', () => ({
 const userId = '650000000000000000000073';
 
 beforeEach(() => {
+  vi.clearAllMocks();
   getAdminUsers.mockResolvedValue([{
     id: userId,
     fullName: 'Rina Owner',
@@ -63,6 +69,7 @@ beforeEach(() => {
     }],
   });
   warnAdminUser.mockResolvedValue({ warningCount: 1 });
+  updateAdminUserStatus.mockResolvedValue({});
 });
 
 function renderAdminUsersRoutes() {
@@ -103,4 +110,131 @@ test('user name and email open a private details page with their posts', async (
   expect(screen.getByText('Warnings (1)')).toBeInTheDocument();
   expect(screen.getByText('Sunny room')).toBeInTheDocument();
   expect(screen.getByText('Desk')).toBeInTheDocument();
+});
+
+test('filters users by role and phone and protects administrator accounts', async () => {
+  getAdminUsers.mockResolvedValue([
+    {
+      id: 'tenant-1',
+      fullName: '',
+      email: 'tenant@example.com',
+      phone: '+8801800000000',
+      role: 'tenant',
+      accountStatus: 'suspended',
+      createdAt: null,
+    },
+    {
+      id: 'admin-1',
+      fullName: 'Site Admin',
+      email: 'admin@example.com',
+      role: 'admin',
+      accountStatus: 'active',
+    },
+  ]);
+  renderAdminUsersRoutes();
+
+  expect(await screen.findByText('Member')).toBeInTheDocument();
+  expect(screen.getByText('Protected')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Filter by role' }), {
+    target: { value: 'tenant' },
+  });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search users' }), {
+    target: { value: '+8801800000000' },
+  });
+  expect(screen.getByText('Member')).toBeInTheDocument();
+  expect(screen.queryByText('Site Admin')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search users' }), {
+    target: { value: 'missing' },
+  });
+  expect(screen.getByText('No users match your search.')).toBeInTheDocument();
+});
+
+test('confirms account suspension and reactivation and reports update failures', async () => {
+  const confirm = vi.spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValue(true);
+  renderAdminUsersRoutes();
+
+  await screen.findByText('Rina Owner');
+  fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
+  expect(updateAdminUserStatus).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
+  await waitFor(() => expect(updateAdminUserStatus).toHaveBeenCalledWith(userId, 'suspended'));
+  expect(await screen.findByRole('button', { name: 'Reactivate' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+  await waitFor(() => expect(updateAdminUserStatus).toHaveBeenCalledWith(userId, 'active'));
+  confirm.mockRestore();
+
+  const confirmRetry = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  updateAdminUserStatus.mockRejectedValueOnce(new Error('Account update failed.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Account update failed.');
+  confirmRetry.mockRestore();
+});
+
+test('shows user-list failures and an empty account state', async () => {
+  getAdminUsers.mockRejectedValueOnce(new Error('User directory unavailable.'));
+  const firstRender = renderAdminUsersRoutes();
+  expect(await screen.findByRole('alert')).toHaveTextContent('User directory unavailable.');
+  firstRender.unmount();
+
+  getAdminUsers.mockResolvedValueOnce([]);
+  renderAdminUsersRoutes();
+  expect(await screen.findByText('There are no user accounts.')).toBeInTheDocument();
+});
+
+test('shows safe placeholders for incomplete private account data and posts', async () => {
+  getAdminUserDetails.mockResolvedValue({
+    id: userId,
+    fullName: '',
+    email: '',
+    role: 'tenant',
+    accountStatus: '',
+    createdAt: 'not-a-date',
+    updatedAt: null,
+    warnings: [],
+    properties: [{
+      id: 'sparse-property',
+      title: 'Undescribed room',
+      accommodationType: '',
+      location: '',
+      city: '',
+      monthlyRent: 0,
+      rooms: 0,
+      bedrooms: 0,
+      bathrooms: 0,
+      facilities: [],
+      status: 'Available',
+    }],
+    marketplacePosts: [{
+      id: 'sparse-item',
+      title: 'Used chair',
+      location: '',
+      condition: '',
+      price: 0,
+      status: 'available',
+      createdAt: 'invalid',
+    }],
+  });
+  renderAdminUsersRoutes();
+
+  fireEvent.click(await screen.findByRole('link', { name: 'rina@example.com' }));
+
+  expect(await screen.findByRole('heading', { name: 'User' })).toBeInTheDocument();
+  expect(screen.getByText('Not applicable')).toBeInTheDocument();
+  expect(screen.getByText('No warnings have been issued.')).toBeInTheDocument();
+  expect(screen.getAllByText('No description provided.')).toHaveLength(2);
+  expect(screen.queryByText('Facilities:')).not.toBeInTheDocument();
+  expect(screen.getByText('Undescribed room')).toBeInTheDocument();
+  expect(screen.getByText('Used chair')).toBeInTheDocument();
+});
+
+test('reports private account detail loading errors', async () => {
+  getAdminUserDetails.mockRejectedValueOnce(new Error('Private account details unavailable.'));
+  renderAdminUsersRoutes();
+
+  fireEvent.click(await screen.findByRole('link', { name: 'rina@example.com' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Private account details unavailable.');
 });

@@ -565,6 +565,12 @@
   color: #896b25;
 }
 
+.marketplace-card-image .marketplace-status {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
 .marketplace-detail-copy h1 {
   margin: 14px 0 7px;
   font-family: Georgia, 'Times New Roman', serif;

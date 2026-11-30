@@ -178,7 +178,7 @@ test('cycles through featured homes in the home page carousel', async () => {
   expect(within(firstSlide).queryByText('Homes to make your own.')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Next featured home' }));
 
-  expect(screen.getByText('02 / 02')).toBeInTheDocument();
+  expect(await screen.findByText('02 / 02')).toBeInTheDocument();
   const secondSlide = document.querySelector('.featured-slide[aria-hidden="false"]');
   expect(within(secondSlide).getByRole('heading', { name: 'Quiet Gulshan room' })).toBeInTheDocument();
   expect(within(secondSlide).getByRole('link', { name: 'View Quiet Gulshan room listing' })).toHaveAttribute(
@@ -186,7 +186,7 @@ test('cycles through featured homes in the home page carousel', async () => {
     '/properties/featured-two',
   );
   fireEvent.click(screen.getByRole('button', { name: 'Show featured home 1' }));
-  expect(screen.getByText('01 / 02')).toBeInTheDocument();
+  expect(await screen.findByText('01 / 02')).toBeInTheDocument();
 });
 
 test('opens the navigation menu when its toggle is activated', () => {
