@@ -72,7 +72,10 @@ function serializeMarketplaceItem(item, includeOffers = false) {
       })),
     })),
   };
-  if (!includeOffers) delete serialized.offers;
+  if (!includeOffers) {
+    delete serialized.offers;
+    delete serialized.orders;
+  }
   return serialized;
 }
 
@@ -2757,6 +2760,191 @@ function createApp({
     }
   });
 
+  app.get('/api/marketplace/my-orders', authenticate, async (req, res, next) => {
+    try {
+      const user = await UserModel.findById(req.userId);
+      if (!user || user.accountStatus !== 'active') {
+        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
+      }
+      const items = await MarketplaceItemModel.find({ 'orders.buyerId': user._id })
+        .sort({ createdAt: -1 })
+        .lean();
+      const orders = items.flatMap((item) => (
+        (item.orders || [])
+          .filter((order) => String(order.buyerId) === String(user._id))
+          .map((order) => ({
+            item: {
+              _id: item._id,
+              title: item.title,
+              price: item.price,
+              location: item.location,
+              sellerId: String(item.sellerId),
+              sellerName: item.sellerName,
+              status: item.status,
+              images: getMarketplaceImageUrls(item),
+            },
+            order: {
+              _id: order._id,
+              amount: order.amount,
+              status: order.status,
+              createdAt: order.createdAt,
+            },
+          }))
+      ));
+      return res.json({ success: true, orders });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  app.get('/api/marketplace/items/:itemId/my-order', authenticate, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.itemId)) {
+        return res.status(404).json({ success: false, message: 'Item not found.' });
+      }
+      const user = await UserModel.findById(req.userId);
+      if (!user || user.accountStatus !== 'active') {
+        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
+      }
+      const item = await MarketplaceItemModel.findById(req.params.itemId).lean();
+      if (!item) {
+        return res.status(404).json({ success: false, message: 'Item not found.' });
+      }
+      const order = [...(item.orders || [])]
+        .reverse()
+        .find((entry) => String(entry.buyerId) === String(user._id));
+      return res.json({ success: true, order: order || null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  app.post('/api/marketplace/items/:itemId/orders', authenticate, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.itemId)) {
+        return res.status(404).json({ success: false, message: 'Item not found.' });
+      }
+      const user = await UserModel.findById(req.userId);
+      if (!user || user.accountStatus !== 'active') {
+        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
+      }
+      const listing = await MarketplaceItemModel.findById(req.params.itemId).lean();
+      if (!listing) {
+        return res.status(404).json({ success: false, message: 'Item not found.' });
+      }
+      if (String(listing.sellerId) === String(user._id)) {
+        return res.status(403).json({ success: false, message: 'You cannot order your own item.' });
+      }
+      if (listing.status !== 'available') {
+        return res.status(409).json({ success: false, message: 'This item is no longer available.' });
+      }
+
+      const item = await MarketplaceItemModel.findOneAndUpdate(
+        {
+          _id: req.params.itemId,
+          status: 'available',
+          orders: { $not: { $elemMatch: { status: 'pending' } } },
+        },
+        {
+          $push: {
+            orders: {
+              buyerId: user._id,
+              buyerName: user.fullName,
+              amount: listing.price,
+              status: 'pending',
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+      if (!item) {
+        return res.status(409).json({
+          success: false,
+          message: 'Another buyer already has a pending order request for this item.',
+        });
+      }
+
+      const order = item.orders[item.orders.length - 1];
+      await saveNotification(item.sellerId, user, {
+        type: 'marketplace-order',
+        title: `${user.fullName} requested to buy your item`,
+        message: `${item.title}: ৳${Number(order.amount).toLocaleString('en-BD')}`,
+        marketplaceItemId: item._id,
+        itemTitle: item.title,
+      });
+      return res.status(201).json({ success: true, order });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  app.patch('/api/marketplace/items/:itemId/orders/:orderId', authenticate, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.itemId) || !mongoose.isValidObjectId(req.params.orderId)) {
+        return res.status(404).json({ success: false, message: 'Order not found.' });
+      }
+      const user = await UserModel.findById(req.userId);
+      if (!user || user.accountStatus !== 'active') {
+        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
+      }
+      const item = await MarketplaceItemModel.findById(req.params.itemId);
+      if (!item || String(item.sellerId) !== String(user._id)) {
+        return res.status(404).json({ success: false, message: 'Item not found.' });
+      }
+      const order = item.orders.id
+        ? item.orders.id(req.params.orderId)
+        : item.orders.find((entry) => String(entry._id) === req.params.orderId);
+      if (!order) {
+        return res.status(404).json({ success: false, message: 'Order not found.' });
+      }
+      if (!['accepted', 'rejected'].includes(req.body.status)) {
+        return res.status(400).json({ success: false, message: 'Choose accept or reject for this order.' });
+      }
+      if (order.status !== 'pending') {
+        return res.status(409).json({ success: false, message: 'This order has already been answered.' });
+      }
+      if (req.body.status === 'accepted') {
+        if (item.status !== 'available') {
+          return res.status(409).json({ success: false, message: 'This item is no longer available.' });
+        }
+        if (item.orders.some((entry) => entry !== order && entry.status === 'pending')) {
+          return res.status(409).json({ success: false, message: 'Another order is already being processed.' });
+        }
+        item.status = 'sold';
+        for (const offer of item.offers) {
+          if (offer.status === 'pending') {
+            offer.status = 'rejected';
+            await saveNotification(offer.buyerId, user, {
+              type: 'marketplace-offer-decision',
+              title: 'Your offer was rejected',
+              message: `${item.title}: another buyer's order was accepted by the seller.`,
+              marketplaceItemId: item._id,
+              itemTitle: item.title,
+            });
+          }
+        }
+      }
+      order.status = req.body.status;
+      await item.save();
+      await saveNotification(order.buyerId, user, {
+        type: 'marketplace-order-decision',
+        title: `Your order request was ${req.body.status}`,
+        message: req.body.status === 'accepted'
+          ? `${item.title}: the seller accepted your order. Contact them to arrange payment and pickup.`
+          : `${item.title}: the seller declined your order request.`,
+        marketplaceItemId: item._id,
+        itemTitle: item.title,
+      });
+      return res.json({
+        success: true,
+        order,
+        item: serializeMarketplaceItem(item.toObject(), true),
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   app.get('/api/marketplace/my-offers', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -2799,10 +2987,13 @@ function createApp({
         return res.status(404).json({ success: false, message: 'Item not found.' });
       }
       if (item.status !== 'available') {
-        return res.status(409).json({ success: false, message: 'This item has already been sold.' });
+        return res.status(409).json({ success: false, message: 'This item is no longer available.' });
       }
       if (String(item.sellerId) === String(user._id)) {
         return res.status(403).json({ success: false, message: 'You cannot make an offer on your own item.' });
+      }
+      if (item.orders?.some((order) => order.status === 'pending')) {
+        return res.status(409).json({ success: false, message: 'A buyer order request is awaiting the seller.' });
       }
       const amount = Number(req.body.amount);
       if (!Number.isFinite(amount) || amount <= 0) {
@@ -2859,6 +3050,9 @@ function createApp({
       if (req.body.status === 'accepted') {
         if (item.status !== 'available') {
           return res.status(409).json({ success: false, message: 'This item has already been sold.' });
+        }
+        if (item.orders?.some((entry) => entry.status === 'pending')) {
+          return res.status(409).json({ success: false, message: 'A buyer order request is awaiting your decision.' });
         }
         if (item.offers.some((entry) => entry.status === 'accepted')) {
           return res.status(409).json({ success: false, message: 'Another offer has already been accepted.' });
@@ -2918,6 +3112,18 @@ function createApp({
             type: 'marketplace-offer-decision',
             title: 'The item has been marked as sold',
             message: `${item.title}: your offer was closed because the seller marked the item as sold.`,
+            marketplaceItemId: item._id,
+            itemTitle: item.title,
+          });
+        }
+      }
+      for (const order of item.orders || []) {
+        if (order.status === 'pending') {
+          order.status = 'rejected';
+          await saveNotification(order.buyerId, user, {
+            type: 'marketplace-order-decision',
+            title: 'The item has been marked as sold',
+            message: `${item.title}: your order request was closed because the seller marked the item as sold.`,
             marketplaceItemId: item._id,
             itemTitle: item.title,
           });

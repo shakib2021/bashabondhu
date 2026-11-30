@@ -9,8 +9,10 @@ import { createContactRequest, getMyContactRequest, getOwnerContactDetails } fro
 import { createVisitRequest, getMyVisitRequest } from '../../utils/visitRequestApi';
 import {
   getMyMarketplaceItems,
+  getMyMarketplaceOrders,
   getMyMarketplaceOffers,
   markMarketplaceItemSold,
+  respondToMarketplaceOrder,
   respondToMarketplaceOffer,
 } from '../../utils/marketplaceApi';
 
@@ -46,8 +48,10 @@ vi.mock('../../utils/visitRequestApi', () => ({
 }));
 vi.mock('../../utils/marketplaceApi', () => ({
   getMyMarketplaceItems: vi.fn(),
+  getMyMarketplaceOrders: vi.fn(),
   getMyMarketplaceOffers: vi.fn(),
   markMarketplaceItemSold: vi.fn(),
+  respondToMarketplaceOrder: vi.fn(),
   respondToMarketplaceOffer: vi.fn(),
 }));
 
@@ -60,8 +64,10 @@ beforeEach(() => {
   getOwnerContactDetails.mockResolvedValue(null);
   getMyVisitRequest.mockResolvedValue(null);
   getMyMarketplaceItems.mockResolvedValue([]);
+  getMyMarketplaceOrders.mockResolvedValue([]);
   getMyMarketplaceOffers.mockResolvedValue([]);
   markMarketplaceItemSold.mockResolvedValue({});
+  respondToMarketplaceOrder.mockResolvedValue({ order: {}, item: {} });
   respondToMarketplaceOffer.mockResolvedValue({ _id: 'offer-1', amount: 900, status: 'accepted' });
   getMyChats.mockResolvedValue([{
     id: 'conversation-1',

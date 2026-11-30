@@ -20,6 +20,9 @@ function createMarketplaceModel() {
     if (field === 'offers.buyerId') {
       return item.offers.some((offer) => String(offer.buyerId) === String(value));
     }
+    if (field === 'orders.buyerId') {
+      return item.orders.some((order) => String(order.buyerId) === String(value));
+    }
     if (value && Array.isArray(value.$in)) {
       return value.$in.includes(item[field]);
     }
@@ -32,6 +35,7 @@ function createMarketplaceModel() {
         status: 'available',
         images: [],
         offers: [],
+        orders: [],
         comments: [],
         createdAt: new Date(),
         ...fields,
@@ -71,6 +75,7 @@ function createMarketplaceModel() {
       const item = items.find((entry) => (
         String(entry._id) === String(query._id)
         && (!query.status || entry.status === query.status)
+        && (!query.orders || !itemHasPendingOrder(entry))
         && (!query['comments._id'] || entry.comments.some(
           (comment) => String(comment._id) === String(query['comments._id']),
         ))
@@ -94,10 +99,20 @@ function createMarketplaceModel() {
           createdAt: new Date(),
           ...reply,
         });
+      } else if (update.$push.orders) {
+        item.orders.push({
+          _id: new mongoose.Types.ObjectId(),
+          createdAt: new Date(),
+          ...update.$push.orders,
+        });
       }
       return item;
     },
   };
+}
+
+function itemHasPendingOrder(item) {
+  return item.orders.some((order) => order.status === 'pending');
 }
 
 let app;
@@ -239,6 +254,125 @@ test('rejects invalid, self-directed, and sold-item marketplace offers', async (
     .set(auth('buyer-token'))
     .send({ amount: 1000 });
   assert.equal(soldItemResponse.status, 409);
+});
+
+test('creates a pending order, prevents duplicate requests, and exposes buyer and seller order views', async () => {
+  const item = await marketplaceItems.create({
+    title: 'Desk lamp',
+    price: 1200,
+    condition: 'Good',
+    location: 'Dhanmondi',
+    sellerId,
+    sellerName: 'Tenant Seller',
+  });
+
+  const orderResponse = await request(app)
+    .post(`/api/marketplace/items/${itemId}/orders`)
+    .set(auth('buyer-token'))
+    .send({});
+  assert.equal(orderResponse.status, 201);
+  assert.equal(orderResponse.body.order.status, 'pending');
+  assert.equal(orderResponse.body.order.amount, 1200);
+  assert.equal(Object.hasOwn(orderResponse.body.order, 'buyerEmail'), false);
+  assert.equal(users.get(sellerId).notifications[0].type, 'marketplace-order');
+  assert.equal(item.status, 'available');
+
+  const publicItemsResponse = await request(app).get('/api/marketplace/items');
+  assert.equal(Object.hasOwn(publicItemsResponse.body.items[0], 'orders'), false);
+
+  const duplicateResponse = await request(app)
+    .post(`/api/marketplace/items/${itemId}/orders`)
+    .set(auth('buyer-token'))
+    .send({});
+  assert.equal(duplicateResponse.status, 409);
+
+  const buyerOrdersResponse = await request(app)
+    .get('/api/marketplace/my-orders')
+    .set(auth('buyer-token'));
+  assert.equal(buyerOrdersResponse.status, 200);
+  assert.equal(buyerOrdersResponse.body.orders.length, 1);
+  assert.equal(buyerOrdersResponse.body.orders[0].item.title, 'Desk lamp');
+  assert.equal(buyerOrdersResponse.body.orders[0].order.status, 'pending');
+
+  const currentOrderResponse = await request(app)
+    .get(`/api/marketplace/items/${itemId}/my-order`)
+    .set(auth('buyer-token'));
+  assert.equal(currentOrderResponse.body.order.status, 'pending');
+
+  const sellerItemsResponse = await request(app)
+    .get('/api/marketplace/my-items')
+    .set(auth('seller-token'));
+  assert.equal(sellerItemsResponse.body.items[0].orders[0].buyerName, 'Owner Buyer');
+});
+
+test('lets sellers reject order requests so the buyer can submit a new request', async () => {
+  const item = await marketplaceItems.create({
+    title: 'Desk lamp',
+    price: 1200,
+    condition: 'Good',
+    location: 'Dhanmondi',
+    sellerId,
+    sellerName: 'Tenant Seller',
+  });
+  const firstOrderResponse = await request(app)
+    .post(`/api/marketplace/items/${itemId}/orders`)
+    .set(auth('buyer-token'))
+    .send({});
+  const firstOrderId = firstOrderResponse.body.order._id;
+
+  const rejectResponse = await request(app)
+    .patch(`/api/marketplace/items/${itemId}/orders/${firstOrderId}`)
+    .set(auth('seller-token'))
+    .send({ status: 'rejected' });
+  assert.equal(rejectResponse.status, 200);
+  assert.equal(rejectResponse.body.order.status, 'rejected');
+  assert.equal(item.status, 'available');
+  assert.ok(users.get(buyerId).notifications.some(
+    (notification) => notification.type === 'marketplace-order-decision',
+  ));
+
+  const secondOrderResponse = await request(app)
+    .post(`/api/marketplace/items/${itemId}/orders`)
+    .set(auth('buyer-token'))
+    .send({});
+  assert.equal(secondOrderResponse.status, 201);
+  assert.equal(item.orders.length, 2);
+});
+
+test('lets the seller accept or reject an order and closes competing offers when accepted', async () => {
+  const item = await marketplaceItems.create({
+    title: 'Study chair',
+    price: 2500,
+    condition: 'Good',
+    location: 'Dhaka',
+    sellerId,
+    sellerName: 'Tenant Seller',
+  });
+  item.offers.push({
+    _id: new mongoose.Types.ObjectId(),
+    buyerId: buyerId,
+    buyerName: 'Owner Buyer',
+    amount: 2000,
+    status: 'pending',
+  });
+
+  const orderResponse = await request(app)
+    .post(`/api/marketplace/items/${itemId}/orders`)
+    .set(auth('buyer-token'))
+    .send({});
+  const orderId = orderResponse.body.order._id;
+  const acceptResponse = await request(app)
+    .patch(`/api/marketplace/items/${itemId}/orders/${orderId}`)
+    .set(auth('seller-token'))
+    .send({ status: 'accepted' });
+
+  assert.equal(acceptResponse.status, 200);
+  assert.equal(acceptResponse.body.order.status, 'accepted');
+  assert.equal(item.status, 'sold');
+  assert.equal(item.offers[0].status, 'rejected');
+  assert.ok(users.get(buyerId).notifications.some(
+    (notification) => notification.type === 'marketplace-order-decision',
+  ));
 });
 
 test('allows comments and replies and notifies the item seller and comment author', async () => {

@@ -4,17 +4,21 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import MarketplaceItemDetails from './MarketplaceItemDetails';
 import { saveUserProfile } from '../../utils/authStorage';
 import {
+  createMarketplaceOrder,
   createMarketplaceComment,
   createMarketplaceCommentReply,
   createMarketplaceOffer,
+  getMyMarketplaceOrder,
   getMarketplaceItem,
 } from '../../utils/marketplaceApi';
 import { startChat } from '../../utils/chatApi';
 
 vi.mock('../../utils/marketplaceApi', () => ({
+  createMarketplaceOrder: vi.fn(),
   createMarketplaceComment: vi.fn(),
   createMarketplaceCommentReply: vi.fn(),
   createMarketplaceOffer: vi.fn(),
+  getMyMarketplaceOrder: vi.fn(),
   getMarketplaceItem: vi.fn(),
 }));
 
@@ -55,6 +59,8 @@ beforeEach(() => {
     author: 'Buyer',
     text: 'Thanks!',
   });
+  createMarketplaceOrder.mockResolvedValue({ _id: 'order-id', status: 'pending', amount: 1200 });
+  getMyMarketplaceOrder.mockResolvedValue(null);
   createMarketplaceOffer.mockResolvedValue({ amount: 900 });
   startChat.mockResolvedValue({ id: 'conversation-id' });
 });
@@ -80,6 +86,49 @@ test('creates an offer and starts a product conversation with the offered amount
     'item-id',
     "I'd like to offer ৳900 for Desk lamp.",
   );
+});
+
+test('places an order, starts a seller chat, and shows the pending order state', async () => {
+  render(
+    <MemoryRouter initialEntries={['/marketplace/items/item-id']}>
+      <Routes>
+        <Route path="/marketplace/items/:itemId" element={<MarketplaceItemDetails />} />
+        <Route path="/messages" element={<p>Conversation opened</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  await screen.findByRole('heading', { name: 'Desk lamp' });
+  fireEvent.click(screen.getByRole('button', { name: 'Place order' }));
+
+  expect(await screen.findByText(/Your order request was sent/)).toBeInTheDocument();
+  expect(createMarketplaceOrder).toHaveBeenCalledWith('item-id');
+  expect(startChat).toHaveBeenCalledWith(
+    'marketplace',
+    'item-id',
+    'I placed an order request for Desk lamp. Can we arrange payment and pickup?',
+  );
+  expect(screen.getByRole('button', { name: 'Order request sent' })).toBeDisabled();
+  expect(screen.getByRole('link', { name: 'Message the seller' })).toHaveAttribute(
+    'href',
+    '/messages?conversation=conversation-id',
+  );
+});
+
+test('shows an existing pending order without allowing a duplicate request', async () => {
+  getMyMarketplaceOrder.mockResolvedValueOnce({ _id: 'order-id', status: 'pending' });
+  render(
+    <MemoryRouter initialEntries={['/marketplace/items/item-id']}>
+      <Routes>
+        <Route path="/marketplace/items/:itemId" element={<MarketplaceItemDetails />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  const placeOrderButton = await screen.findByRole('button', { name: 'Order request sent' });
+  expect(placeOrderButton).toBeDisabled();
+  expect(screen.getByText('Your order request is awaiting the seller’s response.')).toBeInTheDocument();
+  expect(createMarketplaceOrder).not.toHaveBeenCalled();
 });
 
 test('offers private seller chat alongside public comments and replies', async () => {
@@ -156,7 +205,7 @@ test('shows the sign-in prompt for visitors and an owner notice on the seller’
   );
 
   await screen.findByRole('heading', { name: 'Desk lamp' });
-  expect(screen.getByRole('link', { name: 'Sign in to make an offer' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Sign in to continue' })).toHaveAttribute(
     'href',
     '/login',
   );

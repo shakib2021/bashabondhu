@@ -14,4 +14,4 @@ Deployed site: https://bashabondhu.netlify.app/
 
 ## Community marketplace
 
-Signed-in users of any account role can list room-related items for sale, browse and search available items, make price offers, and respond to offers. Listings do not require admin approval. Buyers and sellers arrange pickup and payment offline.
+Signed-in users of any account role can list room-related items for sale, browse and search available items, make price offers, respond to offers, and place order requests. Sellers can accept or reject requests from My listings; buyers can track their orders there. Listings do not require admin approval. Buyers and sellers arrange pickup and payment offline.

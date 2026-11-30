@@ -12,11 +12,14 @@ function notificationHref(notification) {
     return getStoredUser()?.role === 'owner' ? '/owner/profile' : '/tenant/dashboard';
   }
   if (notification.marketplaceItemId) {
-    if (notification.type === 'marketplace-offer') {
+    if (notification.type === 'marketplace-offer' || notification.type === 'marketplace-order') {
       return `/marketplace/my-listings#listing-${notification.marketplaceItemId}`;
     }
     if (notification.type === 'marketplace-offer-decision') {
       return '/marketplace/my-listings#my-offers';
+    }
+    if (notification.type === 'marketplace-order-decision') {
+      return '/marketplace/my-listings#my-orders';
     }
     const anchor = notification.replyId
       ? `reply-${notification.replyId}`

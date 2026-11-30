@@ -7,9 +7,11 @@ import '../../components/common/footer.css';
 import { getStoredUser } from '../../utils/authStorage';
 import ChatComposer from '../../components/common/ChatComposer';
 import {
+  createMarketplaceOrder,
   createMarketplaceComment,
   createMarketplaceCommentReply,
   createMarketplaceOffer,
+  getMyMarketplaceOrder,
   getMarketplaceItem,
 } from '../../utils/marketplaceApi';
 import { startChat } from '../../utils/chatApi';
@@ -27,6 +29,10 @@ function MarketplaceItemDetails() {
   const [offerAmount, setOfferAmount] = useState('');
   const [notice, setNotice] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [myOrder, setMyOrder] = useState(null);
+  const [orderNotice, setOrderNotice] = useState('');
+  const [orderConversation, setOrderConversation] = useState('');
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [commentError, setCommentError] = useState('');
   const [isPostingComment, setIsPostingComment] = useState(false);
@@ -38,7 +44,15 @@ function MarketplaceItemDetails() {
   useEffect(() => {
     let isMounted = true;
     getMarketplaceItem(itemId)
-      .then((result) => {
+      .then(async (result) => {
+        if (session?.token && session.id !== result.sellerId) {
+          try {
+            const order = await getMyMarketplaceOrder(itemId);
+            if (isMounted) setMyOrder(order);
+          } catch (error) {
+            if (isMounted) setOrderNotice(error.message || 'Could not load your order status.');
+          }
+        }
         if (isMounted) {
           setItem(result);
           setStatus('ready');
@@ -53,7 +67,31 @@ function MarketplaceItemDetails() {
     return () => {
       isMounted = false;
     };
-  }, [itemId]);
+  }, [itemId, session?.id, session?.token]);
+
+  const handlePlaceOrder = async () => {
+    setOrderNotice('');
+    setIsPlacingOrder(true);
+    try {
+      const order = await createMarketplaceOrder(itemId);
+      setMyOrder(order);
+      setOrderNotice('Your order request was sent. The seller will confirm it; payment and pickup are arranged offline.');
+      try {
+        const conversation = await startChat(
+          'marketplace',
+          itemId,
+          `I placed an order request for ${item.title}. Can we arrange payment and pickup?`,
+        );
+        setOrderConversation(conversation.id);
+      } catch (error) {
+        setOrderNotice(`Your order request was sent, but a chat could not be started: ${error.message || 'Please try messaging the seller.'}`);
+      }
+    } catch (error) {
+      setOrderNotice(error.message || 'Could not place your order.');
+    } finally {
+      setIsPlacingOrder(false);
+    }
+  };
 
   const handleOffer = async (event) => {
     event.preventDefault();
@@ -147,8 +185,8 @@ function MarketplaceItemDetails() {
                 : <div className="marketplace-detail-placeholder" aria-hidden="true"><House /></div>}
             </section>
             <div className="marketplace-detail-copy">
-              <span className={`marketplace-status ${item.status === 'sold' ? 'is-sold' : ''}`}>
-                {item.status === 'sold' ? 'Sold' : 'Available'}
+              <span className={`marketplace-status ${item.status === 'sold' ? 'is-sold' : myOrder?.status === 'pending' ? 'is-pending' : ''}`}>
+                {item.status === 'sold' ? 'Sold' : myOrder?.status === 'pending' ? 'Order pending' : 'Available'}
               </span>
               <h1>{item.title}</h1>
               <p className="marketplace-detail-price">{formatPrice(item.price)}</p>
@@ -164,6 +202,51 @@ function MarketplaceItemDetails() {
                 </div>
               )}
               {item.status === 'available' && session?.token && session.id !== item.sellerId && (
+                <section className="marketplace-order-panel" aria-labelledby="marketplace-order-heading">
+                  <h2 id="marketplace-order-heading">Place an order</h2>
+                  <p>
+                    Request this item for <strong>{formatPrice(item.price)}</strong>. The seller must accept before it is sold.
+                    Payment and pickup are arranged directly with the seller.
+                  </p>
+                  {myOrder?.status === 'pending' && (
+                    <p className="marketplace-form-notice" role="status">Your order request is awaiting the seller’s response.</p>
+                  )}
+                  {myOrder?.status === 'rejected' && (
+                    <p className="marketplace-form-error" role="status">Your previous order request was declined. You can try again.</p>
+                  )}
+                  <button
+                    className="marketplace-primary-button"
+                    type="button"
+                    onClick={handlePlaceOrder}
+                    disabled={isPlacingOrder || myOrder?.status === 'pending'}
+                  >
+                    {isPlacingOrder
+                      ? 'Placing order…'
+                      : myOrder?.status === 'pending'
+                        ? 'Order request sent'
+                        : myOrder?.status === 'rejected'
+                          ? 'Place order again'
+                          : 'Place order'}
+                  </button>
+                  {orderNotice && <p className="marketplace-form-notice" role="status">{orderNotice}</p>}
+                  {orderConversation && (
+                    <Link className="marketplace-text-link" to={`/messages?conversation=${encodeURIComponent(orderConversation)}`}>
+                      Message the seller
+                    </Link>
+                  )}
+                </section>
+              )}
+              {item.status === 'sold' && myOrder?.status === 'accepted' && (
+                <div className="marketplace-owner-note" role="status">
+                  <p>Your order was accepted. Contact the seller to arrange payment and pickup.</p>
+                  <Link to="/marketplace/my-listings#my-orders">View your order</Link>
+                  <Link to="/messages">Open messages</Link>
+                </div>
+              )}
+              {item.status === 'available'
+                && myOrder?.status !== 'pending'
+                && session?.token
+                && session.id !== item.sellerId && (
                 <form className="marketplace-offer-form" onSubmit={handleOffer}>
                   <h2>Make an offer</h2>
                   <label htmlFor="offer-amount">Your offer (৳)</label>
@@ -184,8 +267,8 @@ function MarketplaceItemDetails() {
               )}
               {item.status === 'available' && !session?.token && (
                 <div className="marketplace-sign-in-note">
-                  <p>Sign in to make an offer.</p>
-                  <Link className="marketplace-primary-button" to="/login" state={{ from: `/marketplace/items/${itemId}` }}>Sign in to make an offer</Link>
+                  <p>Sign in to place an order or make an offer.</p>
+                  <Link className="marketplace-primary-button" to="/login" state={{ from: `/marketplace/items/${itemId}` }}>Sign in to continue</Link>
                 </div>
               )}
               {session?.id === item.sellerId && (

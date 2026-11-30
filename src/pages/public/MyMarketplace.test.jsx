@@ -5,8 +5,10 @@ import MyMarketplace from './MyMarketplace';
 import { getStoredUser } from '../../utils/authStorage';
 import {
   getMyMarketplaceItems,
+  getMyMarketplaceOrders,
   getMyMarketplaceOffers,
   markMarketplaceItemSold,
+  respondToMarketplaceOrder,
 } from '../../utils/marketplaceApi';
 
 vi.mock('../../components/common/Navbar', () => ({ default: () => null }));
@@ -14,14 +16,17 @@ vi.mock('../../components/common/Footer', () => ({ default: () => null }));
 vi.mock('../../utils/authStorage', () => ({ getStoredUser: vi.fn() }));
 vi.mock('../../utils/marketplaceApi', () => ({
   getMyMarketplaceItems: vi.fn(),
+  getMyMarketplaceOrders: vi.fn(),
   getMyMarketplaceOffers: vi.fn(),
   markMarketplaceItemSold: vi.fn(),
+  respondToMarketplaceOrder: vi.fn(),
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   getStoredUser.mockReturnValue({ token: 'seller-token' });
   getMyMarketplaceItems.mockResolvedValue([]);
+  getMyMarketplaceOrders.mockResolvedValue([]);
   getMyMarketplaceOffers.mockResolvedValue([]);
   markMarketplaceItemSold.mockResolvedValue({
     _id: 'desk-id',
@@ -30,6 +35,17 @@ beforeEach(() => {
     location: 'Uttara',
     status: 'sold',
     offers: [],
+  });
+  respondToMarketplaceOrder.mockResolvedValue({
+    order: { _id: 'order-id', status: 'accepted' },
+    item: {
+      _id: 'desk-id',
+      title: 'Study desk',
+      price: 2500,
+      location: 'Uttara',
+      status: 'sold',
+      orders: [{ _id: 'order-id', buyerName: 'Amina', amount: 2500, status: 'accepted' }],
+    },
   });
 });
 
@@ -54,6 +70,7 @@ test('redirects signed-out visitors and shows empty sections for a seller with n
   renderWorkspace();
   expect(await screen.findByText(/You haven’t listed an item yet/)).toBeInTheDocument();
   expect(screen.getByText(/You haven’t made any offers yet/)).toBeInTheDocument();
+  expect(screen.getByText(/You haven’t placed an order yet/)).toBeInTheDocument();
 });
 
 test('shows a load error with fallback text and retries the workspace request', async () => {
@@ -68,6 +85,34 @@ test('shows a load error with fallback text and retries the workspace request', 
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText(/You haven’t listed an item yet/)).toBeInTheDocument();
   expect(getMyMarketplaceItems).toHaveBeenCalledTimes(2);
+});
+
+test('shows buyer orders and lets sellers accept pending orders', async () => {
+  getMyMarketplaceItems.mockResolvedValueOnce([{
+    _id: 'desk-id',
+    title: 'Study desk',
+    price: 2500,
+    location: 'Uttara',
+    status: 'available',
+    orders: [{ _id: 'order-id', buyerName: 'Amina', amount: 2500, status: 'pending' }],
+  }]);
+  getMyMarketplaceOrders.mockResolvedValueOnce([{
+    item: { _id: 'chair-id', title: 'Reading chair', sellerName: 'Rahim' },
+    order: { _id: 'buyer-order-id', amount: 1800, status: 'accepted' },
+  }]);
+  renderWorkspace();
+
+  expect(await screen.findByRole('heading', { name: 'Reading chair' })).toBeInTheDocument();
+  expect(screen.getByText('Contact the seller to arrange payment and pickup offline.')).toBeInTheDocument();
+  expect(screen.getByText('Amina')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Accept order' }));
+
+  expect(await screen.findByText('Sold')).toBeInTheDocument();
+  expect(respondToMarketplaceOrder).toHaveBeenCalledWith(
+    'desk-id',
+    'order-id',
+    { status: 'accepted' },
+  );
 });
 
 test('shows listings and buyer offers, then marks an item sold while keeping it visible', async () => {

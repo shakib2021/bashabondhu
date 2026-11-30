@@ -7,6 +7,13 @@ const offerSchema = new mongoose.Schema({
   status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
 }, { timestamps: true });
 
+const orderSchema = new mongoose.Schema({
+  buyerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  buyerName: { type: String, required: true, trim: true, maxlength: 255 },
+  amount: { type: Number, required: true, min: 1 },
+  status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
+}, { timestamps: true });
+
 const replySchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   author: { type: String, required: true, trim: true },
@@ -39,6 +46,7 @@ const marketplaceItemSchema = new mongoose.Schema({
   sellerName: { type: String, required: true, trim: true, maxlength: 255 },
   images: { type: [imageSchema], default: [] },
   offers: { type: [offerSchema], default: [] },
+  orders: { type: [orderSchema], default: [] },
   comments: { type: [commentSchema], default: [] },
 }, { timestamps: true });
 

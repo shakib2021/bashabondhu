@@ -94,6 +94,56 @@ export async function getMyMarketplaceOffers() {
   return result.offers.map((entry) => ({ ...entry, item: normalizeItem(entry.item) }));
 }
 
+export async function getMyMarketplaceOrders() {
+  const session = getSession();
+  const result = await requestApi('/marketplace/my-orders', { token: session.token });
+  if (!Array.isArray(result.orders)) {
+    throw new Error('The backend returned an invalid marketplace order list.');
+  }
+  return result.orders.map((entry) => ({ ...entry, item: normalizeItem(entry.item) }));
+}
+
+export async function getMyMarketplaceOrder(itemId) {
+  const session = getSession();
+  const result = await requestApi(
+    `/marketplace/items/${encodeURIComponent(itemId)}/my-order`,
+    { token: session.token },
+  );
+  if (!Object.prototype.hasOwnProperty.call(result, 'order')) {
+    throw new Error('The backend returned an invalid marketplace order.');
+  }
+  return result.order;
+}
+
+export async function createMarketplaceOrder(itemId) {
+  const session = getSession();
+  const result = await requestApi(`/marketplace/items/${encodeURIComponent(itemId)}/orders`, {
+    method: 'POST',
+    token: session.token,
+    body: JSON.stringify({}),
+  });
+  if (!result.order) {
+    throw new Error('The backend returned an invalid marketplace order.');
+  }
+  return result.order;
+}
+
+export async function respondToMarketplaceOrder(itemId, orderId, response) {
+  const session = getSession();
+  const result = await requestApi(
+    `/marketplace/items/${encodeURIComponent(itemId)}/orders/${encodeURIComponent(orderId)}`,
+    {
+      method: 'PATCH',
+      token: session.token,
+      body: JSON.stringify(response),
+    },
+  );
+  if (!result.order || !result.item) {
+    throw new Error('The backend returned an invalid marketplace order update.');
+  }
+  return { order: result.order, item: normalizeItem(result.item) };
+}
+
 export async function createMarketplaceOffer(itemId, offer) {
   const session = getSession();
   const result = await requestApi(`/marketplace/items/${encodeURIComponent(itemId)}/offers`, {

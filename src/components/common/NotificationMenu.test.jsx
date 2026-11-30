@@ -82,6 +82,18 @@ test('links notifications to the correct conversations and listing sections', as
       title: 'Offer decision',
     }),
     createNotification({
+      _id: 'order',
+      type: 'marketplace-order',
+      marketplaceItemId: 'item-1',
+      title: 'Order received',
+    }),
+    createNotification({
+      _id: 'order-decision',
+      type: 'marketplace-order-decision',
+      marketplaceItemId: 'item-1',
+      title: 'Order decision',
+    }),
+    createNotification({
       _id: 'market-reply',
       marketplaceItemId: 'item-2',
       replyId: 'reply-2',
@@ -122,8 +134,8 @@ test('links notifications to the correct conversations and listing sections', as
     }),
   ]);
   renderMenu();
-  await screen.findByRole('button', { name: 'Notifications, 13 unread' });
-  fireEvent.click(screen.getByRole('button', { name: 'Notifications, 13 unread' }));
+  await screen.findByRole('button', { name: 'Notifications, 15 unread' });
+  fireEvent.click(screen.getByRole('button', { name: 'Notifications, 15 unread' }));
   expect(screen.getByText('9+')).toBeInTheDocument();
 
   expect(await screen.findByRole('link', { name: /Chat message/ })).toHaveAttribute(
@@ -138,6 +150,14 @@ test('links notifications to the correct conversations and listing sections', as
   expect(screen.getByRole('link', { name: /Offer decision/ })).toHaveAttribute(
     'href',
     '/marketplace/my-listings#my-offers',
+  );
+  expect(screen.getByRole('link', { name: /Order received/ })).toHaveAttribute(
+    'href',
+    '/marketplace/my-listings#listing-item-1',
+  );
+  expect(screen.getByRole('link', { name: /Order decision/ })).toHaveAttribute(
+    'href',
+    '/marketplace/my-listings#my-orders',
   );
   expect(screen.getByRole('link', { name: /Marketplace reply/ })).toHaveAttribute(
     'href',

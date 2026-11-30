@@ -6,8 +6,10 @@ import '../../components/common/footer.css';
 import { getStoredUser } from '../../utils/authStorage';
 import {
   getMyMarketplaceItems,
+  getMyMarketplaceOrders,
   getMyMarketplaceOffers,
   markMarketplaceItemSold,
+  respondToMarketplaceOrder,
 } from '../../utils/marketplaceApi';
 import './Marketplace.css';
 
@@ -25,24 +27,56 @@ function SellerOffer({ offer }) {
   );
 }
 
+function SellerOrder({ order, itemId, onRespond, isResponding }) {
+  return (
+    <article className="marketplace-offer-card">
+      <div className="marketplace-offer-heading">
+        <strong>{order.buyerName}</strong>
+        <span className={`marketplace-status is-${order.status}`}>{order.status}</span>
+      </div>
+      <p className="marketplace-offer-amount">{formatPrice(order.amount)}</p>
+      <Link className="marketplace-text-link" to="/messages">Open messages</Link>
+      {order.status === 'pending' && (
+        <div className="marketplace-offer-actions">
+          <button type="button" disabled={isResponding} onClick={() => onRespond(itemId, order._id, 'accepted')}>
+            {isResponding ? 'Saving…' : 'Accept order'}
+          </button>
+          <button
+            className="marketplace-reject-button"
+            type="button"
+            disabled={isResponding}
+            onClick={() => onRespond(itemId, order._id, 'rejected')}
+          >
+            Reject
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function MyMarketplace() {
   const session = getStoredUser();
   const [items, setItems] = useState([]);
   const [myOffers, setMyOffers] = useState([]);
+  const [myOrders, setMyOrders] = useState([]);
   const [status, setStatus] = useState('loading');
   const [errorMessage, setErrorMessage] = useState('');
   const [actionErrorMessage, setActionErrorMessage] = useState('');
+  const [respondingOrderId, setRespondingOrderId] = useState('');
 
   const loadWorkspace = useCallback(async () => {
     setStatus('loading');
     setErrorMessage('');
     try {
-      const [sellerItems, buyerOffers] = await Promise.all([
+      const [sellerItems, buyerOffers, buyerOrders] = await Promise.all([
         getMyMarketplaceItems(),
         getMyMarketplaceOffers(),
+        getMyMarketplaceOrders(),
       ]);
       setItems(sellerItems);
       setMyOffers(buyerOffers);
+      setMyOrders(buyerOrders);
       setStatus('ready');
     } catch (error) {
       setErrorMessage(error.message || 'Could not load your marketplace workspace.');
@@ -66,6 +100,21 @@ function MyMarketplace() {
     }
   };
 
+  const handleRespondToOrder = async (itemId, orderId, response) => {
+    setActionErrorMessage('');
+    setRespondingOrderId(orderId);
+    try {
+      const { item: updatedItem } = await respondToMarketplaceOrder(itemId, orderId, { status: response });
+      setItems((current) => current.map((item) => (
+        String(item._id) === String(itemId) ? updatedItem : item
+      )));
+    } catch (error) {
+      setActionErrorMessage(error.message || 'Could not update this order.');
+    } finally {
+      setRespondingOrderId('');
+    }
+  };
+
   if (!session?.token) {
     return <Navigate to="/login" replace state={{ from: '/marketplace/my-listings' }} />;
   }
@@ -77,8 +126,8 @@ function MyMarketplace() {
         <div className="marketplace-workspace-heading">
           <div>
             <span className="marketplace-eyebrow">YOUR COMMUNITY MARKET</span>
-            <h1>My listings &amp; offers</h1>
-            <p>Manage items you’re selling and follow up on offers you’ve made.</p>
+            <h1>My listings, orders &amp; offers</h1>
+            <p>Manage your listings, respond to buyer orders, and follow up on your offers.</p>
           </div>
           <Link className="marketplace-primary-button" to="/marketplace/sell">+ List an item</Link>
         </div>
@@ -113,6 +162,20 @@ function MyMarketplace() {
                       </button>
                     )}
                     <div className="marketplace-offers-list">
+                      <h4>Buyer orders ({item.orders?.length || 0})</h4>
+                      {item.orders?.length
+                        ? item.orders.map((order) => (
+                          <SellerOrder
+                            order={order}
+                            itemId={item._id}
+                            key={order._id}
+                            isResponding={respondingOrderId === order._id}
+                            onRespond={handleRespondToOrder}
+                          />
+                        ))
+                        : <p>No orders yet.</p>}
+                    </div>
+                    <div className="marketplace-offers-list">
                       <h4>Buyer offers ({item.offers?.length || 0})</h4>
                       {item.offers?.length
                         ? item.offers.map((offer) => (
@@ -125,6 +188,28 @@ function MyMarketplace() {
                     </div>
                   </article>
                 ))}
+            </section>
+
+            <section className="marketplace-workspace-section" id="my-orders">
+              <h2>Your orders <span>{myOrders.length}</span></h2>
+              {myOrders.length === 0
+                ? <p className="marketplace-workspace-empty">You haven’t placed an order yet. <Link to="/marketplace">Browse items</Link>.</p>
+                : <div className="marketplace-my-offers">
+                  {myOrders.map(({ item, order }) => (
+                    <article className="marketplace-my-offer-card" key={order._id}>
+                      <div>
+                        <Link to={`/marketplace/items/${item._id}`}><h3>{item.title}</h3></Link>
+                        <p>Seller: {item.sellerName}</p>
+                        <p>Order total: <strong>{formatPrice(order.amount)}</strong></p>
+                        {order.status === 'accepted' && (
+                          <p>Contact the seller to arrange payment and pickup offline.</p>
+                        )}
+                        <Link className="marketplace-text-link" to="/messages">Open messages</Link>
+                      </div>
+                      <span className={`marketplace-status is-${order.status}`}>{order.status}</span>
+                    </article>
+                  ))}
+                </div>}
             </section>
 
             <section className="marketplace-workspace-section" id="my-offers">
