@@ -2100,7 +2100,7 @@ function createApp({
       }
 
       const property = await AccommodationModel.findOneAndUpdate(
-        { _id: req.params.propertyId, status: 'Available' },
+        { _id: req.params.propertyId },
         {
           $push: {
             comments: {
@@ -2157,7 +2157,6 @@ function createApp({
       const property = await AccommodationModel.findOneAndUpdate(
         {
           _id: req.params.propertyId,
-          status: 'Available',
           'comments._id': req.params.commentId,
         },
         {
