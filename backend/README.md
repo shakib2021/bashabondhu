@@ -20,7 +20,7 @@ If Node.js reports `querySrv ECONNREFUSED`, set optional `MONGODB_DNS_SERVERS` t
 
 The frontend is hosted on Netlify, so Render only needs to run this directory.
 
-Either commit `render.yaml` (repo root) and create the service as a Blueprint, or configure an existing Web Service manually:
+The deployed service is `bashabondhu-api` at https://bashabondhu-api.onrender.com. The repository root contains `render.yaml`, which can create the same Web Service as a Blueprint. To configure a Web Service manually instead:
 
 - Root Directory: `backend`
 - Build Command: `npm install`
@@ -30,12 +30,13 @@ Either commit `render.yaml` (repo root) and create the service as a Blueprint, o
 Then set these environment variables in the Render dashboard:
 
 - `MONGODB_URI`, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, `FIREBASE_PROJECT_ID`
-- `CLIENT_ORIGIN` — the Netlify origin, for example `https://your-site.netlify.app`. Comma-separate multiple origins. Without it, browser requests fail CORS.
-- `FIREBASE_SERVICE_ACCOUNT` — the full service-account JSON on one line. Render has no secret-file mount, so the `GOOGLE_APPLICATION_CREDENTIALS` file path used locally does not work there. `FIREBASE_SERVICE_ACCOUNT_BASE64` is also accepted.
+- `CLIENT_ORIGIN` — the Netlify origin, for example `https://bashabondhu.netlify.app`. Comma-separate multiple origins. Without it, browser requests fail CORS.
+- `MONGODB_DNS_SERVERS` — optional comma-separated resolvers such as `1.1.1.1,8.8.8.8` if the host cannot resolve the Atlas SRV record.
+- `FIREBASE_SERVICE_ACCOUNT` — the full service-account JSON on one line. Render has no secret-file mount, so the `GOOGLE_APPLICATION_CREDENTIALS` file path used locally does not work there. `FIREBASE_SERVICE_ACCOUNT_BASE64` is also accepted. It is only needed for Firebase Admin operations that call Google APIs with credentials; ID-token verification and the current login flow work without it.
 
 Do not set `PORT`; Render injects it and `server.js` reads `process.env.PORT`. Do not set `NODE_ENV=production` on this service.
 
-On the Netlify side, set `REACT_APP_API_URL` to the Render URL (`https://<service>.onrender.com`) and rebuild, because Create React App inlines environment variables at build time.
+On the Netlify side, `netlify.toml` sets `REACT_APP_API_URL` to `https://bashabondhu-api.onrender.com` and rebuilds are needed after changing it, because Create React App inlines environment variables at build time.
 
 Free instances sleep after about 15 minutes of inactivity, so the first request afterwards takes roughly 50 seconds. Upgrade to the Starter plan for an always-on API.
 

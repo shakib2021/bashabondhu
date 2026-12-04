@@ -10,7 +10,13 @@ Run frontend unit tests once with `npm test`, or use `npm run test:watch` while 
 The Express and MongoDB API is in [backend](./backend). Follow [backend/README.md](./backend/README.md) to configure MongoDB Atlas, Google OAuth, Firebase Admin credentials, and the API environment before starting it.
 Run `npm test` from the backend directory for its test suite, or `npm run test:coverage` there to report backend coverage and enforce 70% line coverage.
 
-Deployed site: https://bashabondhu.netlify.app/
+## Deployment
+
+- Frontend: https://bashabondhu.netlify.app/ (Netlify, publish directory `build`)
+- Backend API: https://bashabondhu-api.onrender.com (Render web service, root directory `backend`)
+- Health check: https://bashabondhu-api.onrender.com/api/health
+
+`netlify.toml` sets the production `REACT_APP_API_URL` and the single-page-app redirect, so a Netlify build points at the Render API automatically. `render.yaml` describes the Render web service. See [backend/README.md](./backend/README.md#deploying-the-api-to-render) for the backend environment variables. Render's free plan spins down after inactivity, so the first request after a quiet period can take about 50 seconds.
 
 ## Community marketplace
 
