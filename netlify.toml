@@ -4,8 +4,14 @@
 
 [build.environment]
   NODE_VERSION = "20"
-  # Create React App inlines this at build time. Point it at the deployed API.
+  # Create React App inlines these at build time. The Firebase web config and
+  # Google client ID are public browser values, not server secrets.
   REACT_APP_API_URL = "https://bashabondhu-api.onrender.com"
+  REACT_APP_GOOGLE_CLIENT_ID = "737644504491-ivf7gluo5qlr27kfpspbbpqvthehtg71.apps.googleusercontent.com"
+  REACT_APP_FIREBASE_API_KEY = "AIzaSyAQA9HuNz62npFXW3i8qS7Luf5ppeSzwY0"
+  REACT_APP_FIREBASE_AUTH_DOMAIN = "bashabondhu-ec24d.firebaseapp.com"
+  REACT_APP_FIREBASE_PROJECT_ID = "bashabondhu-ec24d"
+  REACT_APP_FIREBASE_APP_ID = "1:540550939647:web:6b41a694b9b6e26b7f5dca"
 
 # Serve the single-page app for client-side routes such as /marketplace.
 [[redirects]]
