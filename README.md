@@ -13,9 +13,8 @@ npm install
 npm start
 ```
 
-Create `.env.local` using `.env.example` and set the required frontend environment variables.
 
-The Express and MongoDB API is located in [backend](./backend). See [backend/README.md](./backend/README.md) for API setup.
+
 
 ## Tests
 

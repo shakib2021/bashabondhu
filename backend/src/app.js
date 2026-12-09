@@ -1039,6 +1039,68 @@ function createApp({
     }
   });
 
+  // Permanently delete another non-admin account and remove data owned by that account.
+  app.delete('/api/admin/users/:userId', authenticate, async (req, res, next) => {
+    try {
+      const admin = await UserModel.findById(req.userId);
+      if (!admin || admin.accountStatus !== 'active') {
+        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
+      }
+      if (admin.role !== 'admin') {
+        return res.status(403).json({ success: false, message: 'Only admins can delete users.' });
+      }
+      if (!mongoose.isValidObjectId(req.params.userId)) {
+        return res.status(404).json({ success: false, message: 'User not found.' });
+      }
+      if (String(admin._id) === req.params.userId) {
+        return res.status(400).json({ success: false, message: 'You cannot delete your own account.' });
+      }
+
+      const user = await UserModel.findOne({ _id: req.params.userId, role: { $ne: 'admin' } });
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'User not found or cannot be deleted.' });
+      }
+
+      const [properties, marketplaceItems, conversations] = await Promise.all([
+        AccommodationModel.find({ ownerId: user._id }).select('_id').lean(),
+        MarketplaceItemModel.find({ sellerId: user._id }).select('_id').lean(),
+        ConversationModel.find({ 'participants.userId': user._id }).select('_id').lean(),
+      ]);
+      const propertyIds = properties.map((property) => property._id);
+      const marketplaceIds = marketplaceItems.map((item) => item._id);
+      const conversationIds = conversations.map((conversation) => conversation._id);
+
+      await Promise.all([
+        PropertyImageModel.deleteMany({
+          $or: [{ ownerId: user._id }, { propertyId: { $in: propertyIds } }],
+        }),
+        PropertyReportModel.deleteMany({
+          $or: [{ reporterId: user._id }, { propertyId: { $in: propertyIds } }],
+        }),
+        OwnerVerificationModel.deleteMany({ ownerId: user._id }),
+        AccommodationModel.deleteMany({ ownerId: user._id }),
+        MarketplaceItemModel.deleteMany({ sellerId: user._id }),
+        ConversationModel.deleteMany({ 'participants.userId': user._id }),
+        ChatMessageModel.deleteMany({
+          $or: [{ senderId: user._id }, { conversationId: { $in: conversationIds } }],
+        }),
+        UserModel.deleteOne({ _id: user._id, role: { $ne: 'admin' } }),
+      ]);
+
+      return res.json({
+        success: true,
+        deleted: {
+          userId: String(user._id),
+          properties: propertyIds.length,
+          marketplaceItems: marketplaceIds.length,
+          conversations: conversationIds.length,
+        },
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   // Suspend or restore another non-admin account without allowing self-suspension.
   app.patch('/api/admin/users/:userId/status', authenticate, async (req, res, next) => {
     try {

@@ -8,6 +8,7 @@ import {
   getAdminSummary,
   getAdminUserDetails,
   getAdminUsers,
+  deleteAdminUser,
   removeAdminPost,
   updateAdminReport,
   updateAdminUserStatus,
@@ -51,10 +52,12 @@ test('sends authenticated admin moderation actions with encoded identifiers', as
     .mockResolvedValueOnce({ user: { _id: 'user/1' } })
     .mockResolvedValueOnce({ success: true, warning: { _id: 'warning-1' } })
     .mockResolvedValueOnce({ success: true })
+    .mockResolvedValueOnce({ success: true })
     .mockResolvedValueOnce({ success: true });
 
   await updateAdminUserStatus('user/1', 'suspended');
   await warnAdminUser('user/1', 'Repeated spam');
+  await deleteAdminUser('user/1');
   await removeAdminPost('post/1');
   await removeAdminPost('item/1', 'marketplace');
   await updateAdminReport('report/1', 'resolved');
@@ -69,15 +72,19 @@ test('sends authenticated admin moderation actions with encoded identifiers', as
     token: 'admin-token',
     body: JSON.stringify({ reason: 'Repeated spam' }),
   });
-  expect(requestApi).toHaveBeenNthCalledWith(3, '/admin/posts/post%2F1', {
+  expect(requestApi).toHaveBeenNthCalledWith(3, '/admin/users/user%2F1', {
     method: 'DELETE',
     token: 'admin-token',
   });
-  expect(requestApi).toHaveBeenNthCalledWith(4, '/admin/marketplace-items/item%2F1', {
+  expect(requestApi).toHaveBeenNthCalledWith(4, '/admin/posts/post%2F1', {
     method: 'DELETE',
     token: 'admin-token',
   });
-  expect(requestApi).toHaveBeenNthCalledWith(5, '/admin/reports/report%2F1', {
+  expect(requestApi).toHaveBeenNthCalledWith(5, '/admin/marketplace-items/item%2F1', {
+    method: 'DELETE',
+    token: 'admin-token',
+  });
+  expect(requestApi).toHaveBeenNthCalledWith(6, '/admin/reports/report%2F1', {
     method: 'PATCH',
     token: 'admin-token',
     body: JSON.stringify({ status: 'resolved' }),

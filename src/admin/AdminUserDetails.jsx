@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { getAdminUserDetails } from '../utils/adminApi';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { deleteAdminUser, getAdminUserDetails } from '../utils/adminApi';
 
 /** Formats an optional timestamp, using an em dash for missing or invalid values. */
 function formatDate(value) {
@@ -12,9 +12,11 @@ function formatDate(value) {
 /** Loads and presents a user's private account, warning, and listing details. */
 function AdminUserDetails() {
   const { userId } = useParams();
+  const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState('loading');
   const [errorMessage, setErrorMessage] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -39,6 +41,19 @@ function AdminUserDetails() {
     };
   }, [userId]);
 
+  const handleDelete = async () => {
+    if (!window.confirm(`Permanently delete ${user.fullName || user.email}'s account and their posts? This cannot be undone.`)) return;
+    setIsDeleting(true);
+    setErrorMessage('');
+    try {
+      await deleteAdminUser(user.id);
+      navigate('/admin/users');
+    } catch (error) {
+      setErrorMessage(error.message || 'Could not delete this account.');
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <>
       <Link className="admin-detail-back" to="/admin/users">← Back to users</Link>
@@ -51,6 +66,16 @@ function AdminUserDetails() {
             <h1>{user.fullName || 'User'}</h1>
             <p>{user.email}</p>
             {user.profileImage && <img className="admin-user-profile-image" src={user.profileImage} alt="" />}
+            {user.role !== 'admin' && (
+              <button
+                className="admin-inline-action is-danger"
+                type="button"
+                disabled={isDeleting}
+                onClick={handleDelete}
+              >
+                {isDeleting ? 'Deleting…' : 'Delete user'}
+              </button>
+            )}
           </section>
 
           <section className="admin-detail-card" aria-labelledby="account-details-heading">

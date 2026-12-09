@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AdminUserDetails from './AdminUserDetails';
 import AdminUsers from './AdminUsers';
 import {
+  deleteAdminUser,
   getAdminUserDetails,
   getAdminUsers,
   updateAdminUserStatus,
@@ -11,6 +12,7 @@ import {
 } from '../utils/adminApi';
 
 vi.mock('../utils/adminApi', () => ({
+  deleteAdminUser: vi.fn(),
   getAdminUserDetails: vi.fn(),
   getAdminUsers: vi.fn(),
   updateAdminUserStatus: vi.fn(),
@@ -70,6 +72,7 @@ beforeEach(() => {
   });
   warnAdminUser.mockResolvedValue({ warningCount: 1 });
   updateAdminUserStatus.mockResolvedValue({});
+  deleteAdminUser.mockResolvedValue({ success: true });
 });
 
 function renderAdminUsersRoutes() {
@@ -147,6 +150,22 @@ test('filters users by role and phone and protects administrator accounts', asyn
     target: { value: 'missing' },
   });
   expect(screen.getByText('No users match your search.')).toBeInTheDocument();
+});
+
+test('confirms and deletes a non-admin account', async () => {
+  const confirm = vi.spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValue(true);
+  renderAdminUsersRoutes();
+
+  await screen.findByText('Rina Owner');
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  expect(deleteAdminUser).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(deleteAdminUser).toHaveBeenCalledWith(userId));
+  expect(await screen.findByText('There are no user accounts.')).toBeInTheDocument();
+  confirm.mockRestore();
 });
 
 test('confirms account suspension and reactivation and reports update failures', async () => {

@@ -51,6 +51,14 @@ export async function warnAdminUser(userId, reason) {
   return result;
 }
 
+/** Permanently deletes a non-admin user account and its associated data. */
+export async function deleteAdminUser(userId) {
+  return requestApi(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+    token: getToken(),
+  });
+}
+
 /** Fetches posts available for admin moderation. */
 export async function getAdminPosts() {
   const result = await requestApi('/admin/posts', { token: getToken() });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getAdminUsers, updateAdminUserStatus, warnAdminUser } from '../utils/adminApi';
+import { deleteAdminUser, getAdminUsers, updateAdminUserStatus, warnAdminUser } from '../utils/adminApi';
 
 /** Provides searchable user management with account and warning actions. */
 function AdminUsers() {
@@ -86,6 +86,21 @@ function AdminUsers() {
     }
   };
 
+  /** Permanently removes a non-admin account after explicit confirmation. */
+  const handleDelete = async (user) => {
+    if (!window.confirm(`Permanently delete ${user.fullName || user.email}'s account and their posts? This cannot be undone.`)) return;
+    setBusyUserId(user.id);
+    setErrorMessage('');
+    try {
+      await deleteAdminUser(user.id);
+      setUsers((items) => items.filter((item) => item.id !== user.id));
+    } catch (error) {
+      setErrorMessage(error.message || 'Could not delete this account.');
+    } finally {
+      setBusyUserId('');
+    }
+  };
+
   return (
     <>
       <section className="admin-page-heading">
@@ -161,6 +176,14 @@ function AdminUsers() {
                               {busyUserId === user.id
                                 ? 'Saving…'
                                 : user.accountStatus === 'active' ? 'Suspend' : 'Reactivate'}
+                            </button>
+                            <button
+                              className="admin-table-action is-danger"
+                              type="button"
+                              disabled={busyUserId === user.id}
+                              onClick={() => handleDelete(user)}
+                            >
+                              {busyUserId === user.id ? 'Deleting…' : 'Delete'}
                             </button>
                           </div>
                           {warningTargetId === user.id && (
