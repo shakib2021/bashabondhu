@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getAdminUsers, updateAdminUserStatus, warnAdminUser } from '../utils/adminApi';
 
+/** Provides searchable user management with account and warning actions. */
 function AdminUsers() {
   const [users, setUsers] = useState([]);
   const [search, setSearch] = useState('');
@@ -33,6 +34,7 @@ function AdminUsers() {
     };
   }, []);
 
+  // Apply role and text filters together so changing either preserves the other selection.
   const filteredUsers = useMemo(() => {
     const query = search.trim().toLowerCase();
     return users.filter((user) => {
@@ -42,6 +44,7 @@ function AdminUsers() {
     });
   }, [users, search, roleFilter]);
 
+  /** Toggles a non-admin account between active and suspended after confirmation. */
   const handleStatusChange = async (user) => {
     const accountStatus = user.accountStatus === 'active' ? 'suspended' : 'active';
     const action = accountStatus === 'suspended' ? 'Suspend' : 'Reactivate';
@@ -60,6 +63,7 @@ function AdminUsers() {
     }
   };
 
+  /** Submits a non-empty warning and updates the displayed count from the server. */
   const handleWarn = async (event, user) => {
     event.preventDefault();
     const reason = warningText.trim();
@@ -133,6 +137,7 @@ function AdminUsers() {
                     <td><span className={`admin-status-pill is-${user.accountStatus}`}>{user.accountStatus}</span></td>
                     <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—'}</td>
                     <td>
+                      {/* Admin accounts are intentionally excluded from warning and suspension actions. */}
                       {user.role === 'admin' ? <span className="admin-table-secondary">Protected</span> : (
                         <>
                           <div className="admin-user-actions">

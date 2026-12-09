@@ -4,6 +4,7 @@ import { MessageSquare, Search } from 'lucide-react';
 import { getStoredUser } from '../../utils/authStorage';
 import './Navbar.css';
 
+/** Render primary navigation, synchronized search, and the current account actions. */
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [user, setUser] = useState(() => getStoredUser());
@@ -16,17 +17,21 @@ function Navbar() {
   const isHomeSection = isHomePage && location.hash !== '#homes';
   const isListingsSection = isHomePage && location.hash === '#homes';
 
+  /** Close the mobile navigation after a route or search action. */
   const closeMenu = () => setMenuOpen(false);
   const returnTo = `${location.pathname}${location.search}${location.hash}`;
   const currentSearch = searchParams.get('search') || '';
 
   useEffect(() => {
+    // Keep the input aligned with browser navigation and searches initiated elsewhere.
     setSearchTerm(currentSearch);
   }, [currentSearch]);
 
+  /** Navigate to the home listing section with the search term in the URL. */
   const handleSearch = (event) => {
     event.preventDefault();
     const query = searchTerm.trim();
+    // Store the search in the URL so the home listing section can restore it on navigation.
     navigate({
       pathname: '/',
       search: query ? `?search=${encodeURIComponent(query)}` : '',
@@ -36,10 +41,12 @@ function Navbar() {
   };
 
   useEffect(() => {
+    /** Refresh the displayed account when authentication changes in any tab. */
     const syncUser = () => {
       setUser(getStoredUser());
       setAvatarFailed(false);
     };
+    // storage fires in other tabs, while the app event handles same-tab sign-in and sign-out.
     window.addEventListener('bashabondhu:auth-change', syncUser);
     window.addEventListener('storage', syncUser);
     return () => {

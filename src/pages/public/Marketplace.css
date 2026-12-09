@@ -624,8 +624,7 @@
 
 .marketplace-offer-form,
 .marketplace-sign-in-note,
-.marketplace-owner-note,
-.marketplace-order-panel {
+.marketplace-owner-note {
   display: grid;
   gap: 10px;
   margin-top: 26px;
@@ -633,22 +632,6 @@
   border: 1px solid #e6ece5;
   border-radius: 10px;
   background: #fbfcfa;
-}
-
-.marketplace-order-panel h2 {
-  margin: 0;
-  font-size: 15px;
-}
-
-.marketplace-order-panel p {
-  margin: 0;
-  color: #69756d;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.marketplace-order-panel strong {
-  color: #20352c;
 }
 
 .marketplace-offer-form label,

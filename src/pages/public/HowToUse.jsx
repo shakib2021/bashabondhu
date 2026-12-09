@@ -5,6 +5,7 @@ import Navbar from '../../components/common/Navbar';
 import '../../components/common/footer.css';
 import './HowToUse.css';
 
+// Keep walkthrough copy and icons together so the rendered sequence stays in sync.
 const steps = [
   {
     number: '01',
@@ -32,6 +33,7 @@ const steps = [
   },
 ];
 
+/** Explain the main home-search workflow in a concise four-step walkthrough. */
 export default function HowToUse() {
   return (
     <div className="how-to-use-page">
@@ -55,6 +57,7 @@ export default function HowToUse() {
           </div>
         </section>
 
+        {/* Render the numbered walkthrough from the same data used for its labels and icons. */}
         <section className="how-to-use-steps" aria-label="Using BashaBondhu">
           {steps.map(({ number, icon: Icon, title, text }) => (
             <article className="how-to-use-step" key={number}>

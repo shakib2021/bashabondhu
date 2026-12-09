@@ -4,7 +4,9 @@ import { Bell } from 'lucide-react';
 import { getNotifications, markNotificationRead } from '../../utils/notificationApi';
 import { getStoredUser } from '../../utils/authStorage';
 
+/** Resolve a notification to the related message, listing, or request destination. */
 function notificationHref(notification) {
+  // Decision notifications link directly to the conversation containing the seller's response.
   if (notification.type === 'chat-message' && notification.chatId) {
     return `/messages?conversation=${encodeURIComponent(notification.chatId)}`;
   }
@@ -16,10 +18,12 @@ function notificationHref(notification) {
       return `/marketplace/my-listings#listing-${notification.marketplaceItemId}`;
     }
     if (notification.type === 'marketplace-offer-decision') {
-      return '/marketplace/my-listings#my-offers';
+      return notification.chatId
+        ? `/messages?conversation=${encodeURIComponent(notification.chatId)}`
+        : '/marketplace/my-listings#my-offers';
     }
     if (notification.type === 'marketplace-order-decision') {
-      return '/marketplace/my-listings#my-orders';
+      return `/marketplace/items/${notification.marketplaceItemId}`;
     }
     const anchor = notification.replyId
       ? `reply-${notification.replyId}`
@@ -40,6 +44,7 @@ function notificationHref(notification) {
   return `/properties/${notification.propertyId}#${anchor}`;
 }
 
+/** Add a formatted visit time to notifications that include a visit appointment. */
 function formatNotificationMessage(notification) {
   if (!notification.visitAt) return notification.message;
   const visitAt = new Date(notification.visitAt);
@@ -51,6 +56,7 @@ function formatNotificationMessage(notification) {
   return `${notification.message} · ${formattedVisitAt}`;
 }
 
+/** Render the notification menu and keep unread state synchronized with the API. */
 function NotificationMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -63,6 +69,7 @@ function NotificationMenu() {
     let isMounted = true;
     if (!getStoredUser()?.token) return () => { isMounted = false; };
 
+    /** Refresh notifications without updating state after unmount. */
     const loadNotifications = async () => {
       try {
         const items = await getNotifications();
@@ -86,11 +93,13 @@ function NotificationMenu() {
     };
   }, []);
 
+  /** Close the menu and optimistically mark an unread notification as read. */
   const handleNotificationClick = (notification) => {
     setIsOpen(false);
     setReadError('');
     if (notification.isRead) return;
 
+    // Update immediately for a responsive menu, then restore unread state if the API call fails.
     setNotifications((current) => current.map((item) => (
       item._id === notification._id ? { ...item, isRead: true } : item
     )));

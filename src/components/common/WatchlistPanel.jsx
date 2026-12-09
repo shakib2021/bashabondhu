@@ -5,6 +5,7 @@ import WatchlistButton from './WatchlistButton';
 import { getMyWatchlist } from '../../utils/watchlistApi';
 import './WatchlistPanel.css';
 
+/** Load and display the signed-in user's saved properties. */
 function WatchlistPanel() {
   const [properties, setProperties] = useState([]);
   const [status, setStatus] = useState('loading');
@@ -35,7 +36,9 @@ function WatchlistPanel() {
     };
   }, [reloadKey]);
 
+  /** Remove a property from the panel after the server confirms it was unsaved. */
   const removeProperty = (propertyId, watched) => {
+    // Remove locally only after the button reports that the server changed the saved state.
     if (!watched) {
       setProperties((current) => current.filter((property) => String(property._id) !== String(propertyId)));
     }
@@ -64,6 +67,7 @@ function WatchlistPanel() {
       {status === 'ready' && properties.length > 0 && (
         <div className="watchlist-grid">
           {properties.map((property) => {
+            // Support both identifiers because watchlist records may come from different API serializers.
             const propertyId = property._id || property.id;
             return (
               <article className="watchlist-card" key={propertyId}>

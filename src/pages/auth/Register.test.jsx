@@ -150,6 +150,23 @@ test('lets an existing unverified account sign in to continue registration', asy
   expect(registerFirebaseUser).toHaveBeenCalledWith('tenant', 'existing-token', { fullName: 'Rina Owner' });
 });
 
+test.each([
+  ['Firebase registration', { code: 'auth/invalid-credential' }, null],
+  ['existing-account sign-in', { code: 'auth/email-already-in-use' }, { code: 'auth/invalid-credential' }],
+])('shows a friendly message when %s reports an existing email', async (_flow, registrationError, signInError) => {
+  createUserWithEmailAndPassword.mockRejectedValue(registrationError);
+  if (signInError) signInWithEmailAndPassword.mockRejectedValue(signInError);
+
+  renderRegister();
+  fillRegistration();
+  fireEvent.click(screen.getByRole('button', { name: 'Create account with email' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'This email may already be registered. Try logging in or resetting your password.',
+  );
+  expect(screen.queryByText(/Firebase: Error|auth\/invalid-credential/)).not.toBeInTheDocument();
+});
+
 test('registers a selected account with Google and reports registration errors', async () => {
   registerGoogleUser.mockRejectedValueOnce(new Error('Account already exists.'));
 

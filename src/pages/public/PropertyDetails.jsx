@@ -13,6 +13,7 @@ import { getStoredUser } from '../../utils/authStorage';
 import ChatComposer from '../../components/common/ChatComposer';
 import './PropertyDetails.css';
 
+/** Format a listing date, using a friendly fallback for invalid timestamps. */
 function formatDate(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -20,6 +21,7 @@ function formatDate(value) {
     : new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(date);
 }
 
+/** Present a property listing, its gallery, community discussion, and owner contact. */
 function PropertyDetails() {
   const { propertyId } = useParams();
   const location = useLocation();
@@ -40,6 +42,7 @@ function PropertyDetails() {
     let isMounted = true;
     setLoadStatus('loading');
 
+    // Ignore stale listing responses if the route changes before the request completes.
     getPublicProperty(propertyId)
       .then((listing) => {
         if (isMounted) {
@@ -60,6 +63,7 @@ function PropertyDetails() {
     };
   }, [propertyId]);
 
+  /** Publish a property comment and append the returned thread to the listing. */
   const handleCommentSubmit = async (event) => {
     event.preventDefault();
     const text = commentText.trim();
@@ -84,6 +88,7 @@ function PropertyDetails() {
     }
   };
 
+  /** Publish a reply and attach it to the matching comment or latest available thread. */
   const handleReplySubmit = async (event, commentId) => {
     event.preventDefault();
     const text = replyText.trim();
@@ -102,6 +107,7 @@ function PropertyDetails() {
         comments: (() => {
           const comments = [...(currentProperty.comments || [])];
           const commentIndex = comments.findIndex((comment) => comment._id === commentId);
+          // If the server omits the requested comment from local state, attach to the latest thread.
           const targetIndex = commentIndex >= 0 ? commentIndex : comments.length - 1;
           if (targetIndex >= 0) {
             comments[targetIndex] = {
@@ -124,9 +130,12 @@ function PropertyDetails() {
   const propertyImages = (property?.images || []).filter(
     (image) => typeof image === 'string' && image.length > 0,
   );
+  // Wrap gallery navigation so users can move continuously between the first and last photos.
+  /** Move the photo gallery backward, wrapping from the first image to the last. */
   const showPreviousImage = () => {
     setActiveImageIndex((index) => (index - 1 + propertyImages.length) % propertyImages.length);
   };
+  /** Move the photo gallery forward, wrapping from the last image to the first. */
   const showNextImage = () => {
     setActiveImageIndex((index) => (index + 1) % propertyImages.length);
   };

@@ -8,10 +8,13 @@ const FIELD_ICONS = {
   Address: House,
 };
 
+/** Render labeled profile fields with consistent icons and missing-value styling. */
 function ProfileDetailsGrid({ fields, className = '' }) {
   return (
     <div className={`profile-details-grid${className ? ` ${className}` : ''}`}>
+      {/* A shared field list lets owner, tenant, and admin profiles use the same presentation. */}
       {fields.map(([label, value]) => {
+        // Unknown fields still get a neutral icon, while empty values share one display label.
         const Icon = FIELD_ICONS[label] || UserRound;
         const isMissing = !value || value === 'Not provided';
 

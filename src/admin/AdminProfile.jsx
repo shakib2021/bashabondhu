@@ -4,6 +4,7 @@ import ProfileIdentityCard from '../components/common/ProfileIdentityCard';
 import ProfileDetailsGrid from '../components/common/ProfileDetailsGrid';
 import { updateUserInfo } from '../utils/userApi';
 
+/** Displays and edits the administrator's personal profile. */
 function AdminProfile() {
   const { profile, onProfileUpdate } = useOutletContext();
   const [isEditing, setIsEditing] = useState(false);
@@ -18,6 +19,7 @@ function AdminProfile() {
     profileImage: profile.profileImage || '',
   });
 
+  /** Resets the draft to the latest saved profile before opening the form. */
   const beginEditing = () => {
     setFormValues({
       fullName: profile.fullName || '',
@@ -31,11 +33,13 @@ function AdminProfile() {
     setIsEditing(true);
   };
 
+  /** Updates only the controlled profile field that changed. */
   const handleChange = (event) => {
     const { name, value } = event.target;
     setFormValues((current) => ({ ...current, [name]: value }));
   };
 
+  /** Validates and saves the profile, then propagates the server result to the layout. */
   const handleSubmit = async (event) => {
     event.preventDefault();
     setIsSaving(true);
@@ -65,6 +69,8 @@ function AdminProfile() {
         address: formValues.address.trim() || null,
         profileImage: profileImage || null,
       });
+      // Empty optional fields are sent as null so users can clear saved values.
+      // Share the server response with the layout so its header updates immediately too.
       onProfileUpdate(updatedProfile);
       setFormValues({
         fullName: updatedProfile.fullName || '',

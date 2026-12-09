@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Home, Plus } from 'lucide-react';
 import { deleteProperty, getMyProperties } from '../utils/propertyApi';
 
+/** Lists the owner's property portfolio and supports editing or deletion. */
 function MyProperties() {
   const [properties, setProperties] = useState([]);
   const [loadStatus, setLoadStatus] = useState('loading');
@@ -34,7 +35,9 @@ function MyProperties() {
     };
   }, [reloadKey]);
 
+  /** Confirms deletion and removes the listing from the page only after success. */
   const handleDelete = async (property) => {
+    // Normalize both API ID shapes because older property records may expose `id` instead of `_id`.
     const propertyId = String(property._id || property.id);
     if (!window.confirm(`Delete "${property.title}"? This cannot be undone.`)) return;
 
@@ -42,6 +45,7 @@ function MyProperties() {
     setErrorMessage('');
     try {
       await deleteProperty(propertyId);
+      // Remove the card only after deletion succeeds, leaving failures visible and retryable.
       setProperties((current) => current.filter((item) => String(item._id || item.id) !== propertyId));
     } catch (error) {
       setErrorMessage(error.message || 'Could not delete this property. Please try again.');

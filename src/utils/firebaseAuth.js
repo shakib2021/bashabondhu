@@ -6,6 +6,7 @@ import { requestApi } from './apiClient';
 const ACCOUNT_ROLES = new Set(['tenant', 'owner', 'admin']);
 const REGISTRATION_ROLES = new Set(['tenant', 'owner']);
 
+/** Maps Firebase errors to user-facing text without exposing auth internals. */
 export function getFirebaseAuthErrorMessage(error, fallbackMessage) {
   const messages = {
     'auth/invalid-credential': 'The email or password is incorrect. Please check your details and try again.',
@@ -27,6 +28,7 @@ export function getFirebaseAuthErrorMessage(error, fallbackMessage) {
   return error?.message || fallbackMessage;
 }
 
+/** Sends a Firebase password-reset email after validating the address. */
 export async function requestPasswordReset(email) {
   const normalizedEmail = email.trim();
 
@@ -43,6 +45,7 @@ export async function requestPasswordReset(email) {
     return { success: true, email: normalizedEmail };
   } catch (error) {
     if (error?.code === 'auth/user-not-found') {
+      // Use the same success response for unknown addresses to prevent account enumeration.
       return { success: true, email: normalizedEmail };
     }
 
@@ -54,6 +57,7 @@ export async function requestPasswordReset(email) {
   }
 }
 
+/** Registers a tenant or owner with Firebase credentials and stores the session. */
 export async function registerFirebaseUser(role, idToken, profile) {
   if (!REGISTRATION_ROLES.has(role)) {
     throw new Error('Choose tenant or owner before registering.');
@@ -76,6 +80,7 @@ export async function registerFirebaseUser(role, idToken, profile) {
   );
 }
 
+/** Authenticates a Firebase user with the backend and stores the returned session. */
 export async function loginFirebaseUser(idToken) {
   const result = await requestApi('/auth/firebase/login', {
     method: 'POST',

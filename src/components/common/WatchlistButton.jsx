@@ -3,6 +3,7 @@ import { Heart } from 'lucide-react';
 import { getStoredUser } from '../../utils/authStorage';
 import { setPropertyWatched } from '../../utils/watchlistApi';
 
+/** Toggle a property's saved state and report successful changes to the parent. */
 function WatchlistButton({
   propertyId,
   watched,
@@ -14,7 +15,9 @@ function WatchlistButton({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  /** Toggle watch state without triggering a containing listing link. */
   const handleClick = async (event) => {
+    // The control can sit inside a listing link; keep its click from opening that listing.
     event.preventDefault();
     event.stopPropagation();
 
@@ -27,6 +30,7 @@ function WatchlistButton({
     setErrorMessage('');
     try {
       const updatedValue = await setPropertyWatched(propertyId, !watched);
+      // Notify the parent only after the server confirms the new saved state.
       onChange(updatedValue);
     } catch (error) {
       setErrorMessage(error.message || 'Could not update your watchlist.');

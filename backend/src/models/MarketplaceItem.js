@@ -7,13 +7,6 @@ const offerSchema = new mongoose.Schema({
   status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
 }, { timestamps: true });
 
-const orderSchema = new mongoose.Schema({
-  buyerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  buyerName: { type: String, required: true, trim: true, maxlength: 255 },
-  amount: { type: Number, required: true, min: 1 },
-  status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
-}, { timestamps: true });
-
 const replySchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   author: { type: String, required: true, trim: true },
@@ -29,12 +22,14 @@ const commentSchema = new mongoose.Schema({
   replies: { type: [replySchema], default: [] },
 });
 
+// Store uploaded item photos as binary data with an explicit allowlist of image MIME types.
 const imageSchema = new mongoose.Schema({
   _id: { type: mongoose.Schema.Types.ObjectId, default: () => new mongoose.Types.ObjectId() },
   data: { type: Buffer, required: true },
   mimeType: { type: String, required: true, enum: ['image/jpeg', 'image/png', 'image/webp'] },
 });
 
+// Offers remain independent per buyer until the seller accepts one or closes the listing.
 const marketplaceItemSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 120 },
   description: { type: String, default: '', trim: true, maxlength: 2000 },
@@ -46,7 +41,6 @@ const marketplaceItemSchema = new mongoose.Schema({
   sellerName: { type: String, required: true, trim: true, maxlength: 255 },
   images: { type: [imageSchema], default: [] },
   offers: { type: [offerSchema], default: [] },
-  orders: { type: [orderSchema], default: [] },
   comments: { type: [commentSchema], default: [] },
 }, { timestamps: true });
 

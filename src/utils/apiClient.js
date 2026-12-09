@@ -1,5 +1,6 @@
 const API_BASE_URL = `${process.env.REACT_APP_API_URL || 'http://localhost:5000'}/api`;
 
+/** Sends a request to the backend and validates its standard JSON response. */
 export async function requestApi(path, { token, ...options } = {}) {
   let response;
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -7,6 +8,7 @@ export async function requestApi(path, { token, ...options } = {}) {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       headers: {
+        // Let the browser add the multipart boundary for form uploads.
         ...(options.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,

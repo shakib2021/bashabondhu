@@ -34,6 +34,7 @@ const visitRequestSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now },
 });
 
+// Requests and discussions stay attached to their listing so owner actions can update one record.
 const accommodationSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
   description: { type: String, default: '' },
@@ -59,7 +60,9 @@ const accommodationSchema = new mongoose.Schema({
 
 const Accommodation = mongoose.model('Accommodation', accommodationSchema);
 
+// Move legacy photos into the current images field and remove the obsolete field from each record.
 Accommodation.migrateLegacyPhotos = async () => {
+  // Preserve old photo arrays during migration, then remove the legacy field.
   const result = await Accommodation.collection.updateMany(
     { photos: { $exists: true } },
     [

@@ -17,6 +17,7 @@ import '../../components/common/Chat.css';
 
 const SOCKET_ORIGIN = (process.env.REACT_APP_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 
+/** Format a message timestamp, with a fallback for missing or invalid dates. */
 function formatChatTime(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -24,6 +25,7 @@ function formatChatTime(value) {
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+/** Format a visit timestamp, preserving an explicit invalid-date fallback. */
 function formatVisitTime(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -31,10 +33,12 @@ function formatVisitTime(value) {
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+/** Format marketplace amounts using Bangladeshi taka conventions. */
 function formatPrice(value) {
   return `৳${Number(value).toLocaleString('en-BD')}`;
 }
 
+/** Display conversations and coordinate messaging, property requests, and offers. */
 function ChatInbox() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [chats, setChats] = useState([]);
@@ -65,6 +69,7 @@ function ChatInbox() {
   const visitRequestVersionRef = useRef(0);
   const session = getStoredUser();
   const isTenant = (session?.role || session?.accountType) === 'tenant';
+  // The URL is the source of truth for the selected thread, so notifications can deep-link here.
   const requestedConversationId = searchParams.get('conversation');
   const activeChat = chats.find((chat) => chat.id === requestedConversationId) || null;
   const activeChatId = activeChat?.id;
@@ -72,6 +77,7 @@ function ChatInbox() {
   activeChatIdRef.current = activeChatId;
   const isRealtimeConnected = realtimeStatus === 'connected';
 
+  /** Reload the inbox and clear any prior inbox error. */
   const refreshChats = useCallback(async () => {
     const results = await getMyChats();
     setChats(results);
@@ -82,6 +88,7 @@ function ChatInbox() {
 
   useEffect(() => {
     let isMounted = true;
+    /** Fetch conversations and choose a URL-addressed or default thread. */
     const loadChats = async () => {
       try {
         const results = await getMyChats();
@@ -110,6 +117,7 @@ function ChatInbox() {
       }
     };
     loadChats();
+    // REST polling keeps the inbox usable when the realtime socket is unavailable.
     const intervalId = isRealtimeConnected ? null : window.setInterval(loadChats, 15000);
     return () => {
       isMounted = false;
@@ -123,6 +131,7 @@ function ChatInbox() {
       return undefined;
     }
     let isMounted = true;
+    /** Load persisted messages and clear the selected thread's unread count. */
     const loadMessages = async () => {
       try {
         const result = await getChatMessages(activeChatId);
@@ -138,6 +147,7 @@ function ChatInbox() {
       }
     };
     loadMessages();
+    // Refresh persisted messages on fallback so message order and unread state stay authoritative.
     const intervalId = isRealtimeConnected ? null : window.setInterval(loadMessages, 5000);
     return () => {
       isMounted = false;
@@ -165,6 +175,7 @@ function ChatInbox() {
       if (typeof conversationId !== 'string' || typeof message?.id !== 'string') return;
 
       if (activeChatIdRef.current === conversationId) {
+        // Socket delivery can race with REST refreshes; append only messages not already present.
         setMessages((current) => (
           current.some((existing) => String(existing.id) === message.id)
             ? current
@@ -209,6 +220,7 @@ function ChatInbox() {
     let isMounted = true;
     const contactRequestVersion = contactRequestVersionRef.current + 1;
     const visitRequestVersion = visitRequestVersionRef.current + 1;
+    // Version checks prevent a slower response for the previous chat from replacing the current one.
     contactRequestVersionRef.current = contactRequestVersion;
     visitRequestVersionRef.current = visitRequestVersion;
     setContactRequest(null);
@@ -302,6 +314,7 @@ function ChatInbox() {
         const item = items.find((entry) => String(entry._id) === String(activeChat.listingId));
         if (!item) return;
         setMarketplaceItemStatus(item.status);
+        // Sellers can see all offers, but this thread should expose only its buyer's offer.
         setMarketplaceOffers((item.offers || []).filter(
           (offer) => String(offer.buyerId) === String(activeChat.otherParticipant.id),
         ));
@@ -328,6 +341,7 @@ function ChatInbox() {
     endOfMessagesRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
   }, [messages]);
 
+  /** Send the current draft and reconcile the thread with the server response. */
   const handleSend = async (event) => {
     event.preventDefault();
     const text = draft.trim();
@@ -357,6 +371,7 @@ function ChatInbox() {
     }
   };
 
+  /** Submit a visit request and ignore results for a superseded request. */
   const handleVisitRequest = async (event) => {
     event.preventDefault();
     if (!activeChat || !visitDateTime) return;
@@ -380,6 +395,7 @@ function ChatInbox() {
     }
   };
 
+  /** Ask the owner for contact details and apply only the latest response. */
   const handleContactRequest = async () => {
     if (!activeChat) return;
     const requestVersion = contactRequestVersionRef.current + 1;
@@ -398,6 +414,7 @@ function ChatInbox() {
     }
   };
 
+  /** Record a seller decision and update offers only if this thread is still active. */
   const handleMarketplaceOfferResponse = async (offerId, responseStatus) => {
     if (!activeChat) return;
     const conversationId = activeChat.id;
@@ -428,10 +445,12 @@ function ChatInbox() {
     }
   };
 
+  // datetime-local uses local wall time, so offset the UTC value before slicing it.
   const minVisitDateTime = new Date(
     Date.now() + 60000 - new Date().getTimezoneOffset() * 60000,
   ).toISOString().slice(0, 16);
 
+  /** Select a conversation by updating the URL's source-of-truth query parameter. */
   const selectChat = (chat) => {
     setSearchParams({ conversation: chat.id });
   };

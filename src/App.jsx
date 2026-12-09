@@ -27,7 +27,9 @@ import AdminProfile from './admin/AdminProfile';
 import HowToUse from './pages/public/HowToUse';
 import ChatInbox from './pages/public/ChatInbox';
 
+/** Sets up OAuth context and the application's public and role-based routes. */
 function App() {
+  // Keep OAuth context above routing so any screen can launch Google authentication.
   return (
     <GoogleOAuthProvider clientId={process.env.REACT_APP_GOOGLE_CLIENT_ID || ''}>
       <BrowserRouter>
@@ -43,6 +45,7 @@ function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/how-to-use" element={<HowToUse />} />
           <Route path="/tenant/dashboard" element={<TenantDashboard />} />
+          {/* Workspace layouts authorize access before rendering their nested pages. */}
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminOverview />} />
             <Route path="verifications" element={<OwnerVerifications />} />

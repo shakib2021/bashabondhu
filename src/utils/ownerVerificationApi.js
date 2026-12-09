@@ -3,6 +3,7 @@ import { requestApi } from './apiClient';
 
 const API_BASE_URL = `${process.env.REACT_APP_API_URL || 'http://localhost:5000'}/api`;
 
+/** Returns the current session token or reports an expired session. */
 function getSessionToken() {
   const session = getStoredUser();
   if (!session?.token) {
@@ -11,11 +12,13 @@ function getSessionToken() {
   return session.token;
 }
 
+/** Fetches the signed-in owner's verification status and details. */
 export async function getOwnerVerification() {
   const result = await requestApi('/owner/verification', { token: getSessionToken() });
   return result.verification;
 }
 
+/** Submits owner verification details and identity-document images. */
 export async function submitOwnerVerification({ nidName, nidNumber, frontImage, backImage }) {
   const formData = new FormData();
   formData.append('nidName', nidName);
@@ -30,11 +33,13 @@ export async function submitOwnerVerification({ nidName, nidNumber, frontImage, 
   return result.verification;
 }
 
+/** Fetches owner-verification records for admin review. */
 export async function getAdminOwnerVerifications() {
   const result = await requestApi('/admin/owner-verifications', { token: getSessionToken() });
   return result.verifications;
 }
 
+/** Downloads one identity document as a blob for authorized admin review. */
 export async function getOwnerVerificationDocument(verificationId, side) {
   let response;
   try {
@@ -61,6 +66,7 @@ export async function getOwnerVerificationDocument(verificationId, side) {
   return response.blob();
 }
 
+/** Records an admin's approval or rejection of an owner verification. */
 export async function reviewOwnerVerification(verificationId, decision, rejectionReason = '') {
   const result = await requestApi(`/admin/owner-verifications/${encodeURIComponent(verificationId)}`, {
     method: 'PATCH',

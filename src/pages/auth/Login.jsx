@@ -13,6 +13,7 @@ import { loginGoogleUser } from '../../utils/googleOAuth';
 import { getFirebaseAuth } from '../../firebase';
 import './Login.css';
 
+/** Render the login and password-reset flows, then route verified users onward. */
 function Login() {
   const [authMessage, setAuthMessage] = useState('');
   const [authError, setAuthError] = useState(false);
@@ -24,8 +25,10 @@ function Login() {
   const [password, setPassword] = useState('');
   const location = useLocation();
   const navigate = useNavigate();
+  // Keep the requested destination only after authNavigation has validated it against unsafe redirects.
   const returnTo = getSafeReturnTo(location.state?.from);
 
+  /** Authenticate the Google user and redirect to the requested destination. */
   const handleGoogleSuccess = async (tokenResponse) => {
     setAuthMessage('');
     setAuthError(false);
@@ -51,6 +54,7 @@ function Login() {
     },
   });
 
+  /** Start Google OAuth when its client configuration is available. */
   const handleGoogleAuth = () => {
     if (!process.env.REACT_APP_GOOGLE_CLIENT_ID) {
       setAuthMessage('Google OAuth is not configured. Set REACT_APP_GOOGLE_CLIENT_ID and restart the app.');
@@ -60,6 +64,7 @@ function Login() {
     googleLogin();
   };
 
+  /** Sign in with email after confirming the address is verified. */
   const handleEmailSubmit = async (event) => {
     event.preventDefault();
     setAuthMessage('');
@@ -84,6 +89,7 @@ function Login() {
     }
   };
 
+  /** Open the reset form with the current email prefilled. */
   const openPasswordReset = () => {
     setResetEmail(email.trim());
     setAuthMessage('');
@@ -91,12 +97,14 @@ function Login() {
     setShowPasswordReset(true);
   };
 
+  /** Close the reset form and clear its feedback. */
   const returnToLogin = () => {
     setAuthMessage('');
     setAuthError(false);
     setShowPasswordReset(false);
   };
 
+  /** Request a password-reset email without revealing account existence. */
   const handlePasswordReset = async (event) => {
     event.preventDefault();
     const normalizedEmail = resetEmail.trim();
@@ -106,6 +114,7 @@ function Login() {
 
     try {
       await requestPasswordReset(normalizedEmail);
+      // Use the same response whether or not the address is registered to avoid account enumeration.
       setAuthMessage('If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.');
     } catch (error) {
       setAuthMessage(error.message || 'Could not send the password reset email. Please try again.');

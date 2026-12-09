@@ -1,4 +1,6 @@
+/** Render the shared site footer and its grouped navigation links. */
 function Footer() {
+  // Use one shared footer so public pages keep the same navigation and branding.
   return (
     <footer className="site-footer">
       <div className="footer-top">
@@ -17,6 +19,7 @@ function Footer() {
         </div>
 
         <div className="footer-links">
+          {/* Group related destinations so the shared footer stays easy to scan. */}
           <div className="footer-column">
             <h4>Company</h4>
             <a href="#homes">Featured homes</a>

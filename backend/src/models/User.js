@@ -39,6 +39,7 @@ const warningSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
+// Notification and warning records are user-scoped, while their IDs support direct links in the UI.
 const userSchema = new mongoose.Schema({
   fullName: {
     type: String,

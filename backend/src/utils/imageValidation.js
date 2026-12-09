@@ -16,8 +16,10 @@ const imageValidationStrategies = {
   ),
 };
 
+// Check both the declared MIME type and the corresponding binary file signature.
 function isValidImage(file) {
   if (!file || !Buffer.isBuffer(file.buffer)) return false;
+  // Compare file signatures as well as MIME type because multipart headers are client-controlled.
   if (!Object.hasOwn(imageValidationStrategies, file.mimetype)) return false;
   const validationStrategy = imageValidationStrategies[file.mimetype];
   return validationStrategy(file.buffer);

@@ -4,6 +4,7 @@ import { requestApi } from './apiClient';
 const REGISTRATION_ROLES = new Set(['tenant', 'owner']);
 const ACCOUNT_ROLES = new Set(['tenant', 'owner', 'admin']);
 
+/** Registers a tenant or owner using a Google OAuth access token. */
 export async function registerGoogleUser(role, accessToken) {
   if (!REGISTRATION_ROLES.has(role)) {
     throw new Error('Choose tenant or owner before registering.');
@@ -26,6 +27,7 @@ export async function registerGoogleUser(role, accessToken) {
   );
 }
 
+/** Authenticates a Google user with the backend and stores the returned session. */
 export async function loginGoogleUser(accessToken) {
   const result = await requestApi('/auth/google/login', {
     method: 'POST',

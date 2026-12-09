@@ -1,6 +1,7 @@
 import { getStoredUser } from './authStorage';
 import { requestApi } from './apiClient';
 
+/** Returns the current session or reports that sign-in is required. */
 function requireSession() {
   const session = getStoredUser();
   if (!session?.token) {
@@ -9,6 +10,7 @@ function requireSession() {
   return session;
 }
 
+/** Fetches the current user's visit request for a property, if present. */
 export async function getMyVisitRequest(propertyId) {
   const session = getStoredUser();
   if (!session?.token) return null;
@@ -19,6 +21,7 @@ export async function getMyVisitRequest(propertyId) {
   return result.visitRequest || null;
 }
 
+/** Requests a property visit at the specified time. */
 export async function createVisitRequest(propertyId, visitAt) {
   const session = requireSession();
   const result = await requestApi(`/properties/${encodeURIComponent(propertyId)}/visit-requests`, {
@@ -29,6 +32,7 @@ export async function createVisitRequest(propertyId, visitAt) {
   return result.visitRequest;
 }
 
+/** Fetches visit requests for the signed-in owner's properties. */
 export async function getOwnerVisitRequests() {
   const session = requireSession();
   const result = await requestApi('/owner/visit-requests', { token: session.token });
@@ -38,6 +42,7 @@ export async function getOwnerVisitRequests() {
   return result.visitRequests;
 }
 
+/** Updates the status of an owner's visit request. */
 export async function updateVisitRequest(requestId, status) {
   const session = requireSession();
   const result = await requestApi(`/owner/visit-requests/${encodeURIComponent(requestId)}`, {

@@ -1,0 +1,1 @@
+// Intentionally empty placeholder; no shared main layout is implemented here yet.

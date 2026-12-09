@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 
+// Report states are intentionally limited to the moderation workflow's actionable outcomes.
 const propertyReportSchema = new mongoose.Schema({
   propertyId: {
     type: mongoose.Schema.Types.ObjectId,

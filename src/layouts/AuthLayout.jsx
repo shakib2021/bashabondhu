@@ -1,0 +1,1 @@
+// Intentionally empty placeholder; no shared authentication layout is implemented here yet.

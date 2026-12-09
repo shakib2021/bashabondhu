@@ -114,17 +114,39 @@ test('searches published posts across location and owner fields', async () => {
 
   expect(await screen.findByText('Sunny apartment')).toBeInTheDocument();
   expect(screen.getByText('2 posts')).toBeInTheDocument();
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search property posts' }), {
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search posts' }), {
     target: { value: 'RINA@EXAMPLE.COM' },
   });
 
   expect(screen.getByText('1 posts')).toBeInTheDocument();
   expect(screen.getByText('Sunny apartment')).toBeInTheDocument();
   expect(screen.queryByText('Quiet room')).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search property posts' }), {
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search posts' }), {
     target: { value: 'not found' },
   });
   expect(screen.getByText('No posts match your search.')).toBeInTheDocument();
+});
+
+test('shows and removes buy and sell posts', async () => {
+  getAdminPosts.mockResolvedValueOnce([{
+    id: 'item-1',
+    type: 'marketplace',
+    title: 'Used chair',
+    location: 'Dhanmondi',
+    price: 3500,
+    condition: 'Good',
+    status: 'available',
+    owner: { fullName: 'Rina Seller', email: 'rina@example.com' },
+  }]);
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<AdminPosts />);
+
+  expect(await screen.findByText('Used chair')).toBeInTheDocument();
+  expect(screen.getByText('Buy & sell · Dhanmondi · Good')).toBeInTheDocument();
+  expect(screen.getByText('৳3,500')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  await waitFor(() => expect(removeAdminPost).toHaveBeenCalledWith('item-1', 'marketplace'));
+  expect(screen.queryByText('Used chair')).not.toBeInTheDocument();
 });
 
 test('cancels post removal when declined and removes a post after confirmation', async () => {
@@ -138,7 +160,7 @@ test('cancels post removal when declined and removes a post after confirmation',
   expect(removeAdminPost).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
-  await waitFor(() => expect(removeAdminPost).toHaveBeenCalledWith('post-1'));
+  await waitFor(() => expect(removeAdminPost).toHaveBeenCalledWith('post-1', 'property'));
   expect(screen.queryByText('Sunny apartment')).not.toBeInTheDocument();
   expect(screen.getByText('Quiet room')).toBeInTheDocument();
   confirm.mockRestore();
@@ -148,7 +170,7 @@ test('shows post loading failures and removal errors', async () => {
   getAdminPosts.mockRejectedValueOnce(new Error('Posts are unavailable.'));
   const { unmount } = render(<AdminPosts />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Posts are unavailable.');
-  expect(screen.getByText('Property posts could not be loaded.')).toBeInTheDocument();
+  expect(screen.getByText('Posts could not be loaded.')).toBeInTheDocument();
   unmount();
 
   getAdminPosts.mockResolvedValueOnce([postList[0]]);

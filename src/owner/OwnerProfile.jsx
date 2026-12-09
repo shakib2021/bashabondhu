@@ -5,6 +5,7 @@ import ProfileDetailsGrid from '../components/common/ProfileDetailsGrid';
 import { getOwnerVerification, submitOwnerVerification } from '../utils/ownerVerificationApi';
 import { updateUserInfo } from '../utils/userApi';
 
+/** Manages the owner's personal profile and identity-verification request. */
 function OwnerProfile() {
   const { profile, onProfileUpdate } = useOutletContext();
   const [verification, setVerification] = useState(null);
@@ -48,6 +49,7 @@ function OwnerProfile() {
     };
   }, []);
 
+  /** Opens a fresh profile draft based on the currently saved account data. */
   const beginEditing = () => {
     setFormValues({
       fullName: profile.fullName || '',
@@ -61,17 +63,20 @@ function OwnerProfile() {
     setIsEditing(true);
   };
 
+  /** Updates the controlled profile field that changed. */
   const handleProfileChange = (event) => {
     const { name, value } = event.target;
     setFormValues((currentValues) => ({ ...currentValues, [name]: value }));
   };
 
+  /** Closes the editor and clears transient feedback without saving the draft. */
   const cancelEditing = () => {
     setIsEditing(false);
     setProfileMessage('');
     setProfileError(false);
   };
 
+  /** Validates and saves profile fields, then syncs the workspace with the response. */
   const handleProfileSubmit = async (event) => {
     event.preventDefault();
     setIsSavingProfile(true);
@@ -122,6 +127,7 @@ function OwnerProfile() {
     }
   };
 
+  /** Sends the NID details and images for review, resetting the form only on success. */
   const handleVerificationSubmit = async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -135,6 +141,7 @@ function OwnerProfile() {
         frontImage: formData.get('frontImage'),
         backImage: formData.get('backImage'),
       });
+      // Reset uploaded fields only after the verification request has been accepted.
       setVerification(result);
       form.reset();
     } catch (error) {
@@ -144,6 +151,7 @@ function OwnerProfile() {
     }
   };
 
+  // Accept either refreshed profile data or the verification response while both load independently.
   const isVerified = profile.isVerified || verification?.status === 'approved';
 
   return (

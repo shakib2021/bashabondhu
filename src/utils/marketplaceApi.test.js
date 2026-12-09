@@ -2,17 +2,13 @@ import { vi } from 'vitest';
 import {
   createMarketplaceItem,
   createMarketplaceComment,
-  createMarketplaceOrder,
   createMarketplaceOffer,
   createMarketplaceCommentReply,
-  getMyMarketplaceOrder,
-  getMyMarketplaceOrders,
   getMarketplaceItem,
   getMarketplaceItems,
   getMyMarketplaceItems,
   getMyMarketplaceOffers,
   markMarketplaceItemSold,
-  respondToMarketplaceOrder,
   respondToMarketplaceOffer,
 } from './marketplaceApi';
 import { saveUserProfile } from './authStorage';
@@ -97,68 +93,6 @@ test('posts marketplace comments and replies through separate comment endpoints'
     2,
     'http://localhost:5000/api/marketplace/items/item-id/comments/comment-id/replies',
     expect.objectContaining({ method: 'POST' }),
-  );
-});
-
-test('creates orders, loads buyer order history and the current order, and responds to orders', async () => {
-  const fetchMock = vi.spyOn(global, 'fetch')
-    .mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ success: true, order: { _id: 'order-id', status: 'pending' } }),
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        success: true,
-        orders: [{
-          order: { _id: 'order-id', status: 'pending' },
-          item: { _id: 'item-id', images: ['/api/marketplace/images/item-id/photo'] },
-        }],
-      }),
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ success: true, order: { _id: 'order-id', status: 'pending' } }),
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        success: true,
-        order: { _id: 'order-id', status: 'accepted' },
-        item: { _id: 'item-id', images: [] },
-      }),
-    });
-
-  await createMarketplaceOrder('item-id');
-  const [buyerOrder] = await getMyMarketplaceOrders();
-  const currentOrder = await getMyMarketplaceOrder('item-id');
-  const response = await respondToMarketplaceOrder('item-id', 'order-id', { status: 'accepted' });
-
-  expect(buyerOrder.item.images[0]).toBe('http://localhost:5000/api/marketplace/images/item-id/photo');
-  expect(currentOrder.status).toBe('pending');
-  expect(response.order.status).toBe('accepted');
-  expect(fetchMock).toHaveBeenNthCalledWith(
-    1,
-    'http://localhost:5000/api/marketplace/items/item-id/orders',
-    expect.objectContaining({ method: 'POST', body: JSON.stringify({}) }),
-  );
-  expect(fetchMock).toHaveBeenNthCalledWith(
-    2,
-    'http://localhost:5000/api/marketplace/my-orders',
-    expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer signed-token' }) }),
-  );
-  expect(fetchMock).toHaveBeenNthCalledWith(
-    3,
-    'http://localhost:5000/api/marketplace/items/item-id/my-order',
-    expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer signed-token' }) }),
-  );
-  expect(fetchMock).toHaveBeenNthCalledWith(
-    4,
-    'http://localhost:5000/api/marketplace/items/item-id/orders/order-id',
-    expect.objectContaining({
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'accepted' }),
-    }),
   );
 });
 

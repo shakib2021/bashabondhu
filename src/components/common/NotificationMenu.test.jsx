@@ -79,6 +79,7 @@ test('links notifications to the correct conversations and listing sections', as
       _id: 'decision',
       type: 'marketplace-offer-decision',
       marketplaceItemId: 'item-1',
+      chatId: 'chat 2',
       title: 'Offer decision',
     }),
     createNotification({
@@ -149,7 +150,7 @@ test('links notifications to the correct conversations and listing sections', as
   );
   expect(screen.getByRole('link', { name: /Offer decision/ })).toHaveAttribute(
     'href',
-    '/marketplace/my-listings#my-offers',
+    '/messages?conversation=chat%202',
   );
   expect(screen.getByRole('link', { name: /Order received/ })).toHaveAttribute(
     'href',
@@ -157,7 +158,7 @@ test('links notifications to the correct conversations and listing sections', as
   );
   expect(screen.getByRole('link', { name: /Order decision/ })).toHaveAttribute(
     'href',
-    '/marketplace/my-listings#my-orders',
+    '/marketplace/items/item-1',
   );
   expect(screen.getByRole('link', { name: /Marketplace reply/ })).toHaveAttribute(
     'href',

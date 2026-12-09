@@ -7,6 +7,7 @@ import AppLoader from '../components/common/AppLoader';
 import '../owner/OwnerDashboard.css';
 import './AdminDashboard.css';
 
+/** Loads the admin profile and renders the protected administration workspace. */
 function AdminLayout() {
   const [status, setStatus] = useState('loading');
   const [profile, setProfile] = useState(null);
@@ -16,6 +17,7 @@ function AdminLayout() {
 
   useEffect(() => {
     let isMounted = true;
+    /** Resolves the signed-in user's backend role before rendering admin routes. */
     const loadAdmin = async () => {
       try {
         const storedUser = getStoredUser();
@@ -24,6 +26,7 @@ function AdminLayout() {
           return;
         }
 
+        // Resolve the role from the backend before exposing any admin workspace routes.
         const userProfile = await getUserInfo(storedUser.email);
         if (!userProfile || userProfile.role !== 'admin') {
           if (isMounted) {
@@ -54,15 +57,18 @@ function AdminLayout() {
 
     loadAdmin();
     return () => {
+      // Async profile loads may finish after the admin layout has unmounted.
       isMounted = false;
     };
   }, []);
 
+  /** Clears the local session and returns the user to sign-in. */
   const handleSignOut = () => {
     clearUserProfile();
     navigate('/login');
   };
 
+  /** Keeps the shared workspace header in sync after a profile edit. */
   const handleProfileUpdate = (updatedProfile) => {
     setProfile((currentProfile) => ({ ...currentProfile, ...updatedProfile }));
   };

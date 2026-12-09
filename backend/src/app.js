@@ -21,14 +21,19 @@ const { serializeUser } = require('./utils/serializeUser');
 
 const MAX_PROPERTY_PHOTO_TOTAL_SIZE = 12 * 1024 * 1024;
 const MAX_MARKETPLACE_PHOTO_TOTAL_SIZE = 12 * 1024 * 1024;
+// Per-file multer limits are supplemented by these aggregate per-listing checks.
+// Reject a property photo set when its combined bytes exceed the storage budget.
 const isPropertyPhotoUploadWithinLimit = (files) => (
   files.reduce((total, file) => total + file.size, 0) <= MAX_PROPERTY_PHOTO_TOTAL_SIZE
 );
+// Apply the same aggregate cap to buy/sell listing photos.
 const isMarketplacePhotoUploadWithinLimit = (files) => (
   files.reduce((total, file) => total + file.size, 0) <= MAX_MARKETPLACE_PHOTO_TOTAL_SIZE
 );
 
+// Convert embedded and legacy property image values into client-fetchable URLs.
 function getPropertyImageUrls(property) {
+  // Keep legacy/external URLs intact and turn embedded image IDs into fetchable API paths.
   return (property.images || []).flatMap((image) => {
     if (typeof image === 'string') return [image];
     if (image?._id) return [`/api/property-images/${property._id}/${image._id}`];
@@ -36,6 +41,7 @@ function getPropertyImageUrls(property) {
   });
 }
 
+// Convert embedded and legacy marketplace image values into client-fetchable URLs.
 function getMarketplaceImageUrls(item) {
   return (item.images || []).flatMap((image) => {
     if (typeof image === 'string') return [image];
@@ -44,6 +50,7 @@ function getMarketplaceImageUrls(item) {
   });
 }
 
+// Recognize this user's own API-backed profile image URL during profile updates.
 function isStoredProfileImageUrl(value, userId) {
   if (typeof value !== 'string') return false;
   try {
@@ -53,7 +60,9 @@ function isStoredProfileImageUrl(value, userId) {
   }
 }
 
+// Shape marketplace data consistently and keep buyer offer details private by default.
 function serializeMarketplaceItem(item, includeOffers = false) {
+  // Offers contain buyer-specific details, so public item responses omit them by default.
   const serialized = {
     ...item,
     images: getMarketplaceImageUrls(item),
@@ -72,13 +81,12 @@ function serializeMarketplaceItem(item, includeOffers = false) {
       })),
     })),
   };
-  if (!includeOffers) {
-    delete serialized.offers;
-    delete serialized.orders;
-  }
+  if (!includeOffers) delete serialized.offers;
+  delete serialized.orders;
   return serialized;
 }
 
+// Normalize MongoDB binary representations to a Node buffer for image responses.
 function getImageBuffer(imageData) {
   if (Buffer.isBuffer(imageData)) return imageData;
   if (imageData && typeof imageData.value === 'function') {
@@ -87,6 +95,7 @@ function getImageBuffer(imageData) {
   return null;
 }
 
+// Emit a chat message only to the rooms belonging to the conversation participants.
 function emitChatMessage(io, conversation, message) {
   if (!io || !conversation?.participants) return;
 
@@ -103,11 +112,13 @@ function emitChatMessage(io, conversation, message) {
   const participantIds = new Set(conversation.participants.map(
     (participant) => String(participant.userId),
   ));
+  // Deliver only to the two participant rooms; never broadcast private message contents.
   participantIds.forEach((userId) => {
     io.to(`user:${userId}`).emit('chat:new-message', event);
   });
 }
 
+// Build the Express application with injectable models and identity helpers for tests.
 function createApp({
   UserModel = User,
   AccommodationModel = Accommodation,
@@ -143,6 +154,7 @@ function createApp({
     limit: 5,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    // Return a user-facing response when an owner exceeds the verification upload quota.
     handler(req, res) {
       return res.status(429).json({
         success: false,
@@ -180,7 +192,9 @@ function createApp({
     uploadErrorMessage: 'Upload one profile photo.',
     invalidTypeMessage: 'Upload a profile photo as a JPEG, PNG, or WebP file.',
   });
+  // Persist a bounded notification only for an active, eligible recipient other than its actor.
   const saveNotification = async (recipientId, actor, notification, recipientRole) => {
+    // Avoid self-notifications and cap embedded history so account documents stay bounded.
     if (!recipientId || String(recipientId) === String(actor._id)) {
       return;
     }
@@ -193,13 +207,66 @@ function createApp({
       { new: true, runValidators: true },
     );
   };
+  // Keep owner-only notification routing consistent across property workflows.
   const notifyPropertyOwner = (property, actor, notification) => (
     saveNotification(property.ownerId, actor, notification, 'owner')
   );
+  // Deliver an offer decision in the matching chat and update the buyer's unread state.
+  const sendMarketplaceOfferDecisionMessage = async (item, offer, seller, status, io, reason) => {
+    const buyerId = String(offer.buyerId);
+    const participantIds = [String(seller._id), buyerId].sort();
+    // Reuse normal marketplace chat identity so decisions join the same thread when one exists.
+    const conversationKey = `marketplace:${item._id}:${participantIds.join(':')}`;
+    const conversation = await ConversationModel.findOneAndUpdate(
+      { conversationKey },
+      {
+        $setOnInsert: {
+          conversationKey,
+          listingType: 'marketplace',
+          listingId: item._id,
+          listingTitle: item.title,
+          participants: [
+            { userId: seller._id, fullName: seller.fullName },
+            { userId: offer.buyerId, fullName: offer.buyerName },
+          ],
+        },
+      },
+      { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true },
+    );
+    const amount = `৳${Number(offer.amount).toLocaleString('en-BD')}`;
+    const text = status === 'accepted'
+      ? `The seller accepted your offer of ${amount} for ${item.title}.`
+      : reason === 'another-offer-accepted'
+        ? `The seller accepted another offer for ${item.title}, so your offer of ${amount} was rejected.`
+        : reason === 'item-sold'
+          ? `The seller marked ${item.title} as sold, so your offer of ${amount} was rejected.`
+          : `The seller rejected your offer of ${amount} for ${item.title}.`;
+    const message = await ChatMessageModel.create({
+      conversationId: conversation._id,
+      senderId: seller._id,
+      senderName: seller.fullName,
+      text,
+    });
+    await ConversationModel.updateOne(
+      { _id: conversation._id },
+      { $set: { lastMessage: text }, $inc: { 'participants.$[recipient].unreadCount': 1 } },
+      { arrayFilters: [{ 'recipient.userId': offer.buyerId }] },
+    );
+    emitChatMessage(io, conversation, message);
+    await saveNotification(offer.buyerId, seller, {
+      type: 'marketplace-offer-decision',
+      title: `Your offer was ${status}`,
+      message: text,
+      chatId: conversation._id,
+      marketplaceItemId: item._id,
+      itemTitle: item.title,
+    });
+  };
 
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cors({
+    // Permit requests without a browser origin and explicitly configured client origins only.
     origin(origin, callback) {
       if (!origin || allowedOrigins.has(origin)) {
         callback(null, true);
@@ -210,6 +277,7 @@ function createApp({
   }));
   app.use(express.json({ limit: '20kb' }));
 
+  // Expose a lightweight readiness probe for deployment and uptime checks.
   app.get('/api/health', (req, res) => {
     res.json({ success: true, status: 'ok' });
   });
@@ -221,6 +289,7 @@ function createApp({
     legacyHeaders: false,
   });
 
+  // Create a tenant or owner account from a verified Google identity.
   app.post('/api/auth/google/register', authLimiter, async (req, res, next) => {
     try {
       const { accessToken, role } = req.body;
@@ -263,6 +332,7 @@ function createApp({
     }
   });
 
+  // Resolve an existing Google account and issue a BashaBondhu session token.
   app.post('/api/auth/google/login', authLimiter, async (req, res, next) => {
     try {
       const googleUser = await googleUserLookup(req.body.accessToken, googleClientId);
@@ -292,6 +362,7 @@ function createApp({
     }
   });
 
+  // Complete Firebase registration only after the provider confirms a verified email.
   app.post('/api/auth/firebase/register', authLimiter, async (req, res, next) => {
     try {
       const { idToken, role } = req.body;
@@ -363,6 +434,7 @@ function createApp({
     }
   });
 
+  // Match a verified Firebase identity to its existing application account.
   app.post('/api/auth/firebase/login', authLimiter, async (req, res, next) => {
     try {
       const firebaseUser = await firebaseUserLookup(req.body.idToken);
@@ -402,6 +474,7 @@ function createApp({
     }
   });
 
+  // Serve a stored profile image with its validated MIME type and safe response headers.
   app.get('/api/profile-images/:userId', async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.userId)) {
@@ -424,6 +497,7 @@ function createApp({
     }
   });
 
+  // Return the authenticated user's public profile fields in the shared client shape.
   app.get('/api/users/me', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -437,6 +511,7 @@ function createApp({
     }
   });
 
+  // Expose verification status without returning the owner's sensitive NID images or number.
   app.get('/api/owner/verification', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -461,6 +536,7 @@ function createApp({
     }
   });
 
+  // Validate and upsert one owner's NID submission, while rate-limiting repeated uploads.
   app.post('/api/owner/verification', authenticate, verificationUploadLimiter, parseVerificationUpload, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -542,6 +618,7 @@ function createApp({
     }
   });
 
+  // List a bounded, status-filtered review queue without including document bytes.
   app.get('/api/admin/owner-verifications', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -581,6 +658,7 @@ function createApp({
     }
   });
 
+  // Stream one private NID side only after confirming the requester is an active admin.
   app.get('/api/admin/owner-verifications/:verificationId/documents/:side', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -602,6 +680,7 @@ function createApp({
       }
 
       res.set({
+        // NID documents are private evidence and must not be cached by browsers or proxies.
         'Cache-Control': 'private, no-store',
         'Content-Disposition': 'inline',
         'X-Content-Type-Options': 'nosniff',
@@ -612,6 +691,7 @@ function createApp({
     }
   });
 
+  // Record a pending verification decision and synchronize the owner's verification flags.
   app.patch('/api/admin/owner-verifications/:verificationId', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -662,6 +742,7 @@ function createApp({
     }
   });
 
+  // Let signed-in users report available listings while preventing owners from reporting themselves.
   app.post('/api/properties/:propertyId/reports', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -726,6 +807,7 @@ function createApp({
     }
   });
 
+  // Return recent reports for the admin review queue, with optional status filtering.
   app.get('/api/admin/reports', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -758,6 +840,7 @@ function createApp({
     }
   });
 
+  // Aggregate the key moderation counts displayed on the admin dashboard.
   app.get('/api/admin/summary', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -783,6 +866,7 @@ function createApp({
     }
   });
 
+  // Provide admins a bounded newest-first list with status and verification summaries.
   app.get('/api/admin/users', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -818,6 +902,7 @@ function createApp({
     }
   });
 
+  // Show an admin a user's account, moderation history, rental listings, and marketplace posts.
   app.get('/api/admin/users/:userId', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -903,6 +988,7 @@ function createApp({
     }
   });
 
+  // Add a bounded warning record for a non-admin account and notify that user.
   app.post('/api/admin/users/:userId/warnings', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -953,6 +1039,7 @@ function createApp({
     }
   });
 
+  // Suspend or restore another non-admin account without allowing self-suspension.
   app.patch('/api/admin/users/:userId/status', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -989,6 +1076,7 @@ function createApp({
     }
   });
 
+  // Merge both post collections here; the explicit type lets the admin UI delete the right one.
   app.get('/api/admin/posts', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -999,15 +1087,22 @@ function createApp({
         return res.status(403).json({ success: false, message: 'Only admins can manage posts.' });
       }
 
-      const posts = await AccommodationModel.find({})
-        .sort({ createdAt: -1 })
-        .limit(200)
-        .populate('ownerId', 'fullName email')
-        .lean();
-      return res.json({
-        success: true,
-        posts: posts.map((post) => ({
+      const [propertyPosts, marketplaceItems] = await Promise.all([
+        AccommodationModel.find({})
+          .sort({ createdAt: -1 })
+          .limit(200)
+          .populate('ownerId', 'fullName email')
+          .lean(),
+        MarketplaceItemModel.find({})
+          .sort({ createdAt: -1 })
+          .limit(200)
+          .populate('sellerId', 'fullName email')
+          .lean(),
+      ]);
+      const posts = [
+        ...propertyPosts.map((post) => ({
           id: String(post._id),
+          type: 'property',
           title: post.title,
           city: post.city,
           location: post.location,
@@ -1020,12 +1115,35 @@ function createApp({
             email: post.ownerId?.email || '',
           },
         })),
+        ...marketplaceItems.map((item) => ({
+          id: String(item._id),
+          type: 'marketplace',
+          title: item.title,
+          location: item.location,
+          price: item.price,
+          condition: item.condition,
+          status: item.status,
+          createdAt: item.createdAt,
+          owner: {
+            id: String(item.sellerId?._id || item.sellerId || ''),
+            fullName: item.sellerName || item.sellerId?.fullName || '',
+            email: item.sellerId?.email || '',
+          },
+        })),
+      ]
+        // Sort after combining so the shared admin feed is globally newest-first.
+        .sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0))
+        .slice(0, 200);
+      return res.json({
+        success: true,
+        posts,
       });
     } catch (error) {
       return next(error);
     }
   });
 
+  // Remove a rental listing and its separately stored images from the admin feed.
   app.delete('/api/admin/posts/:postId', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -1050,6 +1168,31 @@ function createApp({
     }
   });
 
+  // Remove a buy/sell listing after verifying the requester has admin privileges.
+  app.delete('/api/admin/marketplace-items/:itemId', authenticate, async (req, res, next) => {
+    try {
+      const admin = await UserModel.findById(req.userId);
+      if (!admin || admin.accountStatus !== 'active') {
+        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
+      }
+      if (admin.role !== 'admin') {
+        return res.status(403).json({ success: false, message: 'Only admins can remove posts.' });
+      }
+      if (!mongoose.isValidObjectId(req.params.itemId)) {
+        return res.status(404).json({ success: false, message: 'Post not found.' });
+      }
+
+      const item = await MarketplaceItemModel.findByIdAndDelete(req.params.itemId);
+      if (!item) {
+        return res.status(404).json({ success: false, message: 'Post not found.' });
+      }
+      return res.json({ success: true, message: 'Post removed.' });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // Resolve only pending reports, recording whether moderation reviewed or dismissed them.
   app.patch('/api/admin/reports/:reportId', authenticate, async (req, res, next) => {
     try {
       const admin = await UserModel.findById(req.userId);
@@ -1080,6 +1223,7 @@ function createApp({
     }
   });
 
+  // Update only editable profile fields and keep server-managed image data in sync.
   app.put('/api/users/me', authenticate, async (req, res, next) => {
     try {
       const allowedFields = ['fullName', 'phone', 'address', 'occupation'];
@@ -1121,6 +1265,7 @@ function createApp({
     }
   });
 
+  // Validate and persist the authenticated user's uploaded profile image.
   app.post('/api/users/me/profile-image', authenticate, parseProfileImageUpload, async (req, res, next) => {
     try {
       const [image] = req.files || [];
@@ -1153,6 +1298,7 @@ function createApp({
     }
   });
 
+  // Return the user's saved listings, excluding properties that are no longer available.
   app.get('/api/users/me/watchlist', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -1194,6 +1340,7 @@ function createApp({
     }
   });
 
+  // Add or remove one available property from the authenticated user's watchlist.
   app.put('/api/users/me/watchlist/:propertyId', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -1231,6 +1378,7 @@ function createApp({
     }
   });
 
+  // Return a bounded, newest-first notification feed for the current account.
   app.get('/api/users/me/notifications', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -1269,6 +1417,7 @@ function createApp({
     }
   });
 
+  // Mark one notification as read only when it belongs to the authenticated user.
   app.put('/api/users/me/notifications/:notificationId/read', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.notificationId)) {
@@ -1291,6 +1440,7 @@ function createApp({
     }
   });
 
+  // List conversations for the current participant, including unread counts and listing context.
   app.get('/api/chats', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -1329,6 +1479,7 @@ function createApp({
     }
   });
 
+  // Start or reuse a listing-specific conversation, then persist and deliver its opening message.
   app.post('/api/chats/start', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -1367,6 +1518,7 @@ function createApp({
       }
 
       const participantIds = [String(user._id), String(owner._id)].sort();
+      // Sorting participant IDs gives both sides the same stable conversation key.
       const conversationKey = `${listingType}:${listingId}:${participantIds.join(':')}`;
       const conversation = await ConversationModel.findOneAndUpdate(
         { conversationKey },
@@ -1428,6 +1580,7 @@ function createApp({
     }
   });
 
+  // Read a participant's recent messages and clear only their unread counter.
   app.get('/api/chats/:conversationId/messages', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.conversationId)) {
@@ -1449,6 +1602,7 @@ function createApp({
         .sort({ createdAt: -1 })
         .limit(100)
         .lean();
+      // Reading a thread clears only this participant's unread count.
       await ConversationModel.updateOne(
         { _id: conversation._id, 'participants.userId': user._id },
         { $set: { 'participants.$.unreadCount': 0 } },
@@ -1468,6 +1622,7 @@ function createApp({
     }
   });
 
+  // Persist a chat reply, update the recipient's unread count, and emit it to connected clients.
   app.post('/api/chats/:conversationId/messages', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.conversationId)) {
@@ -1528,6 +1683,7 @@ function createApp({
     }
   });
 
+  // Collect contact requests across the authenticated owner's listings for dashboard review.
   app.get('/api/owner/contact-requests', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -1565,6 +1721,7 @@ function createApp({
     }
   });
 
+  // Accept or reject one pending contact request and notify its tenant.
   app.put('/api/owner/contact-requests/:requestId', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.requestId)) {
@@ -1627,6 +1784,7 @@ function createApp({
     }
   });
 
+  // Collect scheduled viewing requests across the authenticated owner's properties.
   app.get('/api/owner/visit-requests', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -1665,6 +1823,7 @@ function createApp({
     }
   });
 
+  // Accept or reject a pending viewing request and send the decision to its requester.
   app.put('/api/owner/visit-requests/:requestId', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.requestId)) {
@@ -1727,6 +1886,7 @@ function createApp({
     }
   });
 
+  // Create an owner listing after validating its details and uploaded photo payloads.
   app.post('/api/properties', authenticate, parsePropertyImageUpload, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -1801,6 +1961,7 @@ function createApp({
     }
   });
 
+  // Update only the owner's listing, retaining existing photos by their listing-scoped URLs.
   app.put('/api/properties/:propertyId', authenticate, parsePropertyImageUpload, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -1840,6 +2001,7 @@ function createApp({
 
       const existingImages = existingProperty.images || [];
       const retainedImages = [];
+      // Accept only image URLs already attached to this owner's listing, never arbitrary URLs.
       for (const requestedImage of propertyData.images) {
         let requestedPath;
         try {
@@ -1919,6 +2081,7 @@ function createApp({
     }
   });
 
+  // Delete an owner's property and clean up its separately stored photo records.
   app.delete('/api/properties/:propertyId', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -1947,6 +2110,7 @@ function createApp({
     }
   });
 
+  // Serve an embedded property photo after validating both listing and photo identifiers.
   app.get('/api/property-images/:propertyId/:photoId', async (req, res, next) => {
     try {
       if (
@@ -1978,6 +2142,7 @@ function createApp({
     }
   });
 
+  // Serve a legacy standalone property photo only while its parent listing still exists.
   app.get('/api/property-images/:imageId', async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.imageId)) {
@@ -2003,6 +2168,7 @@ function createApp({
     }
   });
 
+  // List all properties owned by the authenticated owner, newest first.
   app.get('/api/properties/mine', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -2026,6 +2192,7 @@ function createApp({
     }
   });
 
+  // Return public property details, owner verification, and the listing's comment thread.
   app.get('/api/properties/:propertyId', async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -2083,6 +2250,7 @@ function createApp({
     }
   });
 
+  // Append a bounded comment to a property and notify its owner.
   app.post('/api/properties/:propertyId/comments', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -2138,6 +2306,7 @@ function createApp({
     }
   });
 
+  // Add a reply to an existing property comment and notify the comment author and owner.
   app.post('/api/properties/:propertyId/comments/:commentId/replies', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId) || !mongoose.isValidObjectId(req.params.commentId)) {
@@ -2207,6 +2376,7 @@ function createApp({
     }
   });
 
+  // Create one pending tenant contact request per available property and notify its owner.
   app.post('/api/properties/:propertyId/contact-requests', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -2282,6 +2452,7 @@ function createApp({
     }
   });
 
+  // Let a tenant check their own contact request status for a property.
   app.get('/api/properties/:propertyId/contact-requests/mine', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -2319,6 +2490,7 @@ function createApp({
     }
   });
 
+  // Submit a tenant's proposed viewing time and alert the property owner.
   app.post('/api/properties/:propertyId/visit-requests', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -2403,6 +2575,7 @@ function createApp({
     }
   });
 
+  // Return the authenticated tenant's viewing requests for one property.
   app.get('/api/properties/:propertyId/visit-requests/mine', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -2441,6 +2614,7 @@ function createApp({
     }
   });
 
+  // Reveal property contact details only when an eligible tenant has an accepted request.
   app.get('/api/properties/:propertyId/contact-details', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.propertyId)) {
@@ -2483,6 +2657,7 @@ function createApp({
     }
   });
 
+  // Search public available properties using the supplied filters and pagination controls.
   app.get('/api/properties', async (req, res, next) => {
     try {
       const properties = await AccommodationModel.find({})
@@ -2516,12 +2691,14 @@ function createApp({
     }
   });
 
+  // Return public buy/sell listings with normalized image URLs and no private offer data.
   app.get('/api/marketplace/items', async (req, res, next) => {
     try {
       const items = await MarketplaceItemModel.find({ status: { $in: ['available', 'sold'] } })
         .sort({ createdAt: -1 })
         .lean();
       const search = String(req.query.search || '').trim().toLowerCase();
+      // Keep public results free of offer data while applying the free-text query consistently.
       const matchingItems = search
         ? items.filter((item) => [item.title, item.description, item.location]
           .some((value) => String(value || '').toLowerCase().includes(search)))
@@ -2535,6 +2712,7 @@ function createApp({
     }
   });
 
+  // Return one marketplace listing and its public discussion thread.
   app.get('/api/marketplace/items/:itemId', async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.itemId)) {
@@ -2550,6 +2728,7 @@ function createApp({
     }
   });
 
+  // Append a bounded marketplace comment and notify the seller.
   app.post('/api/marketplace/items/:itemId/comments', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.itemId)) {
@@ -2604,6 +2783,7 @@ function createApp({
     }
   });
 
+  // Add a reply to a marketplace comment and notify the original commenter and seller.
   app.post('/api/marketplace/items/:itemId/comments/:commentId/replies', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.itemId) || !mongoose.isValidObjectId(req.params.commentId)) {
@@ -2672,6 +2852,7 @@ function createApp({
     }
   });
 
+  // Create a seller's buy/sell listing after validating the uploaded image set.
   app.post('/api/marketplace/items', authenticate, parseMarketplaceImageUpload, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -2741,6 +2922,7 @@ function createApp({
     }
   });
 
+  // List the current seller's marketplace posts for their management dashboard.
   app.get('/api/marketplace/my-items', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -2759,191 +2941,7 @@ function createApp({
     }
   });
 
-  app.get('/api/marketplace/my-orders', authenticate, async (req, res, next) => {
-    try {
-      const user = await UserModel.findById(req.userId);
-      if (!user || user.accountStatus !== 'active') {
-        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
-      }
-      const items = await MarketplaceItemModel.find({ 'orders.buyerId': user._id })
-        .sort({ createdAt: -1 })
-        .lean();
-      const orders = items.flatMap((item) => (
-        (item.orders || [])
-          .filter((order) => String(order.buyerId) === String(user._id))
-          .map((order) => ({
-            item: {
-              _id: item._id,
-              title: item.title,
-              price: item.price,
-              location: item.location,
-              sellerId: String(item.sellerId),
-              sellerName: item.sellerName,
-              status: item.status,
-              images: getMarketplaceImageUrls(item),
-            },
-            order: {
-              _id: order._id,
-              amount: order.amount,
-              status: order.status,
-              createdAt: order.createdAt,
-            },
-          }))
-      ));
-      return res.json({ success: true, orders });
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  app.get('/api/marketplace/items/:itemId/my-order', authenticate, async (req, res, next) => {
-    try {
-      if (!mongoose.isValidObjectId(req.params.itemId)) {
-        return res.status(404).json({ success: false, message: 'Item not found.' });
-      }
-      const user = await UserModel.findById(req.userId);
-      if (!user || user.accountStatus !== 'active') {
-        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
-      }
-      const item = await MarketplaceItemModel.findById(req.params.itemId).lean();
-      if (!item) {
-        return res.status(404).json({ success: false, message: 'Item not found.' });
-      }
-      const order = [...(item.orders || [])]
-        .reverse()
-        .find((entry) => String(entry.buyerId) === String(user._id));
-      return res.json({ success: true, order: order || null });
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  app.post('/api/marketplace/items/:itemId/orders', authenticate, async (req, res, next) => {
-    try {
-      if (!mongoose.isValidObjectId(req.params.itemId)) {
-        return res.status(404).json({ success: false, message: 'Item not found.' });
-      }
-      const user = await UserModel.findById(req.userId);
-      if (!user || user.accountStatus !== 'active') {
-        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
-      }
-      const listing = await MarketplaceItemModel.findById(req.params.itemId).lean();
-      if (!listing) {
-        return res.status(404).json({ success: false, message: 'Item not found.' });
-      }
-      if (String(listing.sellerId) === String(user._id)) {
-        return res.status(403).json({ success: false, message: 'You cannot order your own item.' });
-      }
-      if (listing.status !== 'available') {
-        return res.status(409).json({ success: false, message: 'This item is no longer available.' });
-      }
-
-      const item = await MarketplaceItemModel.findOneAndUpdate(
-        {
-          _id: req.params.itemId,
-          status: 'available',
-          orders: { $not: { $elemMatch: { status: 'pending' } } },
-        },
-        {
-          $push: {
-            orders: {
-              buyerId: user._id,
-              buyerName: user.fullName,
-              amount: listing.price,
-              status: 'pending',
-            },
-          },
-        },
-        { new: true, runValidators: true },
-      );
-      if (!item) {
-        return res.status(409).json({
-          success: false,
-          message: 'Another buyer already has a pending order request for this item.',
-        });
-      }
-
-      const order = item.orders[item.orders.length - 1];
-      await saveNotification(item.sellerId, user, {
-        type: 'marketplace-order',
-        title: `${user.fullName} requested to buy your item`,
-        message: `${item.title}: ৳${Number(order.amount).toLocaleString('en-BD')}`,
-        marketplaceItemId: item._id,
-        itemTitle: item.title,
-      });
-      return res.status(201).json({ success: true, order });
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  app.patch('/api/marketplace/items/:itemId/orders/:orderId', authenticate, async (req, res, next) => {
-    try {
-      if (!mongoose.isValidObjectId(req.params.itemId) || !mongoose.isValidObjectId(req.params.orderId)) {
-        return res.status(404).json({ success: false, message: 'Order not found.' });
-      }
-      const user = await UserModel.findById(req.userId);
-      if (!user || user.accountStatus !== 'active') {
-        return res.status(404).json({ success: false, message: 'User not found or inactive.' });
-      }
-      const item = await MarketplaceItemModel.findById(req.params.itemId);
-      if (!item || String(item.sellerId) !== String(user._id)) {
-        return res.status(404).json({ success: false, message: 'Item not found.' });
-      }
-      const order = item.orders.id
-        ? item.orders.id(req.params.orderId)
-        : item.orders.find((entry) => String(entry._id) === req.params.orderId);
-      if (!order) {
-        return res.status(404).json({ success: false, message: 'Order not found.' });
-      }
-      if (!['accepted', 'rejected'].includes(req.body.status)) {
-        return res.status(400).json({ success: false, message: 'Choose accept or reject for this order.' });
-      }
-      if (order.status !== 'pending') {
-        return res.status(409).json({ success: false, message: 'This order has already been answered.' });
-      }
-      if (req.body.status === 'accepted') {
-        if (item.status !== 'available') {
-          return res.status(409).json({ success: false, message: 'This item is no longer available.' });
-        }
-        if (item.orders.some((entry) => entry !== order && entry.status === 'pending')) {
-          return res.status(409).json({ success: false, message: 'Another order is already being processed.' });
-        }
-        item.status = 'sold';
-        for (const offer of item.offers) {
-          if (offer.status === 'pending') {
-            offer.status = 'rejected';
-            await saveNotification(offer.buyerId, user, {
-              type: 'marketplace-offer-decision',
-              title: 'Your offer was rejected',
-              message: `${item.title}: another buyer's order was accepted by the seller.`,
-              marketplaceItemId: item._id,
-              itemTitle: item.title,
-            });
-          }
-        }
-      }
-      order.status = req.body.status;
-      await item.save();
-      await saveNotification(order.buyerId, user, {
-        type: 'marketplace-order-decision',
-        title: `Your order request was ${req.body.status}`,
-        message: req.body.status === 'accepted'
-          ? `${item.title}: the seller accepted your order. Contact them to arrange payment and pickup.`
-          : `${item.title}: the seller declined your order request.`,
-        marketplaceItemId: item._id,
-        itemTitle: item.title,
-      });
-      return res.json({
-        success: true,
-        order,
-        item: serializeMarketplaceItem(item.toObject(), true),
-      });
-    } catch (error) {
-      return next(error);
-    }
-  });
-
+  // Return offers made by the current buyer across their marketplace conversations.
   app.get('/api/marketplace/my-offers', authenticate, async (req, res, next) => {
     try {
       const user = await UserModel.findById(req.userId);
@@ -2972,6 +2970,8 @@ function createApp({
     }
   });
 
+  // Each buyer gets a separate pending offer; availability is checked again when the seller responds.
+  // Submit an offer to an available seller listing and deliver it through the listing chat.
   app.post('/api/marketplace/items/:itemId/offers', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.itemId)) {
@@ -2990,9 +2990,6 @@ function createApp({
       }
       if (String(item.sellerId) === String(user._id)) {
         return res.status(403).json({ success: false, message: 'You cannot make an offer on your own item.' });
-      }
-      if (item.orders?.some((order) => order.status === 'pending')) {
-        return res.status(409).json({ success: false, message: 'A buyer order request is awaiting the seller.' });
       }
       const amount = Number(req.body.amount);
       if (!Number.isFinite(amount) || amount <= 0) {
@@ -3021,6 +3018,7 @@ function createApp({
     }
   });
 
+  // Let the listing owner accept or reject a pending offer and message the affected buyer.
   app.patch('/api/marketplace/items/:itemId/offers/:offerId', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.itemId)) {
@@ -3050,43 +3048,47 @@ function createApp({
         if (item.status !== 'available') {
           return res.status(409).json({ success: false, message: 'This item has already been sold.' });
         }
-        if (item.orders?.some((entry) => entry.status === 'pending')) {
-          return res.status(409).json({ success: false, message: 'A buyer order request is awaiting your decision.' });
-        }
         if (item.offers.some((entry) => entry.status === 'accepted')) {
           return res.status(409).json({ success: false, message: 'Another offer has already been accepted.' });
         }
       }
       offer.status = req.body.status;
+      const rejectedOffers = [];
       if (req.body.status === 'accepted') {
+        // A single accepted offer sells the item and closes every competing pending offer.
         item.status = 'sold';
         for (const otherOffer of item.offers) {
           if (otherOffer !== offer && otherOffer.status === 'pending') {
             otherOffer.status = 'rejected';
-            await saveNotification(otherOffer.buyerId, user, {
-              type: 'marketplace-offer-decision',
-              title: 'Your offer was rejected',
-              message: `${item.title}: another offer was accepted by the seller.`,
-              marketplaceItemId: item._id,
-              itemTitle: item.title,
-            });
+            rejectedOffers.push(otherOffer);
           }
         }
       }
       await item.save();
-      await saveNotification(offer.buyerId, user, {
-        type: 'marketplace-offer-decision',
-        title: `Your offer was ${req.body.status}`,
-        message: `${item.title}: the seller ${req.body.status} your offer of ৳${Number(offer.amount).toLocaleString('en-BD')}.`,
-        marketplaceItemId: item._id,
-        itemTitle: item.title,
-      });
+      await sendMarketplaceOfferDecisionMessage(
+        item,
+        offer,
+        user,
+        req.body.status,
+        req.app.get('io'),
+      );
+      for (const rejectedOffer of rejectedOffers) {
+        await sendMarketplaceOfferDecisionMessage(
+          item,
+          rejectedOffer,
+          user,
+          'rejected',
+          req.app.get('io'),
+          'another-offer-accepted',
+        );
+      }
       return res.json({ success: true, offer });
     } catch (error) {
       return next(error);
     }
   });
 
+  // Let a seller change listing availability while resolving pending offers if it is sold.
   app.patch('/api/marketplace/items/:itemId/status', authenticate, async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.itemId)) {
@@ -3104,37 +3106,32 @@ function createApp({
         return res.status(400).json({ success: false, message: 'Items can only be marked as sold.' });
       }
       item.status = 'sold';
+      const rejectedOffers = [];
+      // Manual sale follows the same buyer notification path as acceptance of another offer.
       for (const offer of item.offers) {
         if (offer.status === 'pending') {
           offer.status = 'rejected';
-          await saveNotification(offer.buyerId, user, {
-            type: 'marketplace-offer-decision',
-            title: 'The item has been marked as sold',
-            message: `${item.title}: your offer was closed because the seller marked the item as sold.`,
-            marketplaceItemId: item._id,
-            itemTitle: item.title,
-          });
-        }
-      }
-      for (const order of item.orders || []) {
-        if (order.status === 'pending') {
-          order.status = 'rejected';
-          await saveNotification(order.buyerId, user, {
-            type: 'marketplace-order-decision',
-            title: 'The item has been marked as sold',
-            message: `${item.title}: your order request was closed because the seller marked the item as sold.`,
-            marketplaceItemId: item._id,
-            itemTitle: item.title,
-          });
+          rejectedOffers.push(offer);
         }
       }
       await item.save();
+      for (const offer of rejectedOffers) {
+        await sendMarketplaceOfferDecisionMessage(
+          item,
+          offer,
+          user,
+          'rejected',
+          req.app.get('io'),
+          'item-sold',
+        );
+      }
       return res.json({ success: true, item: serializeMarketplaceItem(item.toObject(), true) });
     } catch (error) {
       return next(error);
     }
   });
 
+  // Serve one marketplace photo only after its listing, photo identifier, and MIME type validate.
   app.get('/api/marketplace/images/:itemId/:imageId', async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.itemId) || !mongoose.isValidObjectId(req.params.imageId)) {
@@ -3161,10 +3158,12 @@ function createApp({
     }
   });
 
+  // Give unmatched URLs a stable JSON response instead of Express's default HTML page.
   app.use((req, res) => {
     res.status(404).json({ success: false, message: 'Endpoint not found.' });
   });
 
+  // Translate known request and validation errors while keeping unexpected details server-side.
   app.use((error, req, res, next) => {
     if (res.headersSent) {
       return next(error);

@@ -4,6 +4,7 @@ import { ArrowRight, Check, Clock3, Home, Plus, Sparkles } from 'lucide-react';
 import WatchlistPanel from '../components/common/WatchlistPanel';
 import { getMyProperties } from '../utils/propertyApi';
 
+/** Summarizes the owner's portfolio and provides quick access to common tasks. */
 function OwnerDashboard() {
   const { profile } = useOutletContext();
   const firstName = profile.fullName.trim().split(/\s+/)[0];
@@ -35,11 +36,14 @@ function OwnerDashboard() {
     };
   }, [reloadKey]);
 
+  // Available and booked listings are active; rented listings are reported separately.
   const availableCount = properties.filter((property) => property.status === 'Available').length;
   const bookedCount = properties.filter((property) => property.status === 'Booked').length;
   const activeCount = availableCount + bookedCount;
   const rentedCount = properties.filter((property) => property.status === 'Rented').length;
+  /** Hides incomplete counts until the listings request has finished successfully. */
   const statValue = (count) => (loadStatus === 'ready' ? count : '—');
+  // Keep the dashboard as a preview; the portfolio page contains the full listing set.
   const recentProperties = properties.slice(0, 4);
 
   return (

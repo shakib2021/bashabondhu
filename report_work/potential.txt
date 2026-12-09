@@ -1,0 +1,29 @@
+[Heading 1] Department of Computer Science and Engineering
+[Title] CSE-412 Project Potential
+[Normal] Section No: 02
+[Heading 2] Project Title:
+[Normal] BashaBondhu
+[Normal] Submitted By:	Group - 5
+[TABLE]
+Name | ID
+Saifur Rahman (Lead) | 2023-3-60-156
+Shawal Ahmed | 2023-3-60-311
+Sujon Rahman | 2023-3-60-559
+[/TABLE]
+[Normal] Submitted to
+[Normal] Dr Mohammad Mahdi Hassan
+[Normal] Associate Professor
+[Normal] Department of Computer Science & Engineering
+[Normal] East West University
+[Normal] Client Information
+[Normal] Client Name: Sayonto Bashak
+Email: shawontobasak76@gmail.com
+Phone: 01633-671837
+Project Title: BashaBondhu
+Team Name: SSS-brother
+[Normal] About Project Potential
+[Normal] BashaBondhu is a proposed online accommodation platform designed to make it easier for people in urban areas of Bangladesh to find and manage rental accommodations. The project was discussed with the client and team members based on the current difficulties people face when searching for rooms, messes, sublets, bachelor accommodations, and rental houses. At present, people often depend on Facebook groups, phone calls, personal contacts, or physical visits, which can make the process time-consuming and unorganized.
+[Normal] The main users of BashaBondhu will be students, newly employed people, tenants, and house owners. The platform will allow people looking for accommodation to search and filter listings based on location, rent range, room type, and number of rooms. They will be able to view important information such as rent, available facilities, and availability status, save preferred listings, contact owners after logging in, and request property visits. Owners will be able to create and manage their accommodation listings, upload pictures, provide rent and facility information, update availability, and respond to visit requests.
+[Normal] To improve trust between users, BashaBondhu will include a rating and review system where only users who have actually rented an accommodation can submit reviews. Users will also be able to report inappropriate or misleading reviews. The platform will additionally include a buying and selling section where users can sell or purchase room-related items such as furniture. Sellers can post items and receive offers, while buyers can browse items and make price offers. The actual exchange of money will take place offline.
+[Normal] An admin panel will be included to help maintain platform reliability and user trust. Administrators will be able to manage users, approve or reject listings and marketplace posts, handle reports, manage reviews, issue warnings, block users, and manage premium plans. The system will also provide notifications for important activities such as visit-request responses and listing or booking status changes.
+[Normal] Overall, the goal of BashaBondhu is to bring accommodation listings, availability information, property visits, reviews, owner communication, and room-item buying and selling ito one organized platform. The system will be designed to be simple to use on both phones and computers, while also allowing future features such as online payment to be added.

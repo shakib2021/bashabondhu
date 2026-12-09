@@ -6,6 +6,7 @@ import reportWebVitals from './reportWebVitals';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
+  // StrictMode enables additional development checks without changing production rendering.
   <React.StrictMode>
     <App />
   </React.StrictMode>

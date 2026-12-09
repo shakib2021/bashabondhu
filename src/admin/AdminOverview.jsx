@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import { FileText, Flag, ShieldCheck, Users } from 'lucide-react';
 import { getAdminSummary } from '../utils/adminApi';
 
+/** Shows high-level platform counts and links to the corresponding admin queues. */
 function AdminOverview() {
   const [summary, setSummary] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Changing the retry key reruns the same summary request without a full page reload.
   useEffect(() => {
     let isMounted = true;
     setErrorMessage('');
@@ -24,6 +26,7 @@ function AdminOverview() {
     };
   }, [reloadKey]);
 
+  // Keep each summary card's value and destination together to avoid mismatched links.
   const metrics = [
     { label: 'Registered users', value: summary?.users, note: 'Owners and tenants', to: '/admin/users' },
     { label: 'Property posts', value: summary?.posts, note: 'All listings', to: '/admin/posts' },

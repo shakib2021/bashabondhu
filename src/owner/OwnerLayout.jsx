@@ -7,6 +7,7 @@ import { clearUserProfile, getStoredUser } from '../utils/authStorage';
 import { getUserInfo } from '../utils/userApi';
 import './OwnerDashboard.css';
 
+/** Loads the owner's account and provides protected workspace navigation and context. */
 function OwnerLayout() {
   const [status, setStatus] = useState('loading');
   const [profile, setProfile] = useState(null);
@@ -17,6 +18,7 @@ function OwnerLayout() {
   useEffect(() => {
     let isMounted = true;
 
+    /** Confirms the backend role and profile before exposing owner routes. */
     const loadOwner = async () => {
       try {
         const storedUser = getStoredUser();
@@ -25,6 +27,7 @@ function OwnerLayout() {
           return;
         }
 
+        // Resolve the role from the backend before exposing owner workspace routes.
         const userProfile = await getUserInfo(storedUser.email);
 
         if (!userProfile || userProfile.role !== 'owner') {
@@ -54,15 +57,18 @@ function OwnerLayout() {
 
     loadOwner();
     return () => {
+      // Prevent late profile results from updating state after leaving the workspace.
       isMounted = false;
     };
   }, []);
 
+  /** Clears the local session and navigates to sign-in. */
   const handleSignOut = async () => {
     clearUserProfile();
     navigate('/login');
   };
 
+  /** Updates the layout's shared profile data after an edit. */
   const handleProfileUpdate = (updatedProfile) => {
     setProfile((currentProfile) => ({ ...currentProfile, ...updatedProfile }));
   };

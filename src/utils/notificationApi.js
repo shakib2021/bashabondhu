@@ -1,6 +1,7 @@
 import { getStoredUser } from './authStorage';
 import { requestApi } from './apiClient';
 
+/** Fetches notifications for the current user, or an empty list when signed out. */
 export async function getNotifications() {
   const session = getStoredUser();
   if (!session?.token) {
@@ -14,6 +15,7 @@ export async function getNotifications() {
   return result.notifications;
 }
 
+/** Marks one notification as read for the current user. */
 export async function markNotificationRead(notificationId) {
   const session = getStoredUser();
   if (!session?.token) {

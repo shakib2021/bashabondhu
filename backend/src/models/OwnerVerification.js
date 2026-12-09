@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 
+// The unique owner ID lets a rejected submission be replaced without creating parallel requests.
 const ownerVerificationSchema = new mongoose.Schema({
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
   nidName: { type: String, required: true, trim: true, maxlength: 255 },

@@ -6,6 +6,7 @@ import {
 } from '../utils/ownerVerificationApi';
 import './OwnerVerifications.css';
 
+/** Displays private NID previews and actions for reviewing one owner request. */
 function VerificationCard({ verification, onReviewed }) {
   const [images, setImages] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -16,6 +17,7 @@ function VerificationCard({ verification, onReviewed }) {
     let isMounted = true;
     let frontUrl;
     let backUrl;
+    // Show the document preview only after both private sides have loaded successfully.
     Promise.all([
       getOwnerVerificationDocument(verification.id, 'front'),
       getOwnerVerificationDocument(verification.id, 'back'),
@@ -34,11 +36,13 @@ function VerificationCard({ verification, onReviewed }) {
 
     return () => {
       isMounted = false;
+      // These previews are object URLs for private documents and must not outlive this view.
       if (frontUrl) URL.revokeObjectURL(frontUrl);
       if (backUrl) URL.revokeObjectURL(backUrl);
     };
   }, [verification.id]);
 
+  /** Sends an approval or rejection and removes the card only after success. */
   const handleReview = async (decision) => {
     setErrorMessage('');
     setIsReviewing(true);
@@ -102,6 +106,7 @@ function VerificationCard({ verification, onReviewed }) {
   );
 }
 
+/** Loads and displays owner identity submissions awaiting administrator review. */
 function OwnerVerifications() {
   const [verifications, setVerifications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);

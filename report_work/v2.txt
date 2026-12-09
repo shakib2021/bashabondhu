@@ -1,0 +1,33 @@
+[Normal] BashaBondhu
+[Normal] Project Report
+[Normal] 1. Introduction
+[Normal] BashaBondhu is an online platform designed to make finding and managing accommodation easier for people living in or moving to urban areas of Bangladesh. The platform mainly targets students, newly employed people, tenants, and house owners. It brings accommodation information into one place so that users do not have to depend mainly on Facebook groups, phone calls, personal contacts, or physical visits to find suitable accommodation.
+[Normal] 2. Problem Statement
+[Normal] Finding a suitable room, mess, sublet, or rental accommodation can be time-consuming. Information about available properties is often scattered across different sources, while rent, facilities, and availability may not be clearly communicated. Communication through phone calls and social media can also cause misunderstandings and make it difficult to keep track of important information.
+[Normal] House owners also face difficulties in finding suitable tenants for vacant rooms. Therefore, BashaBondhu aims to provide a more organized platform for both accommodation seekers and house owners.
+[Normal] 3. Objectives
+[Normal] The main objective of BashaBondhu is to simplify the accommodation-finding process and create a more organized and trustworthy experience for users.
+[Normal] The platform aims to:
+[Normal] Provide accommodation information in one place.
+[Normal] Help users search based on location, rent, room type, and number of rooms.
+[Normal] Allow house owners to manage their accommodation listings.
+[Normal] Provide a structured property visit request system.
+[Normal] Allow eligible users to review and rate accommodations.
+[Normal] Provide a buying and selling section for room-related items.
+[Normal] Help administrators maintain platform safety and trust.
+[Normal] Provide notifications for important activities and updates.
+[Normal] 4. Target Users
+[Normal] The main users of BashaBondhu are:
+[Normal] Accommodation Seekers: Students, newly employed people, and tenants looking for rooms, messes, sublets, or rental properties.
+[Normal] House Owners: People who want to list and manage their available accommodations and communicate with interested users.
+[Normal] Administrators: Users responsible for managing accounts, listings, reports, reviews, and platform safety.
+[Normal] 5. Major Features
+[Normal] BashaBondhu will provide accommodation search and filtering, detailed property information, saved listings, property visit requests, and owner listing management. Users who have actually rented an accommodation will be able to provide ratings and reviews.
+[Normal] The platform will also include a marketplace where users can buy and sell room-related items. Sellers can post items and receive offers, while buyers can search and make offers. The actual exchange of money will take place offline.
+[Normal] An administrative system will allow administrators to manage users and listings, handle reports, issue warnings, block users, and take action against misleading content or repeated scammers. Notifications will keep users informed about important updates.
+[Normal] 6. Privacy and General Expectations
+[Normal] User information should be protected, and users must log in before viewing an owner's contact information. The system should also ensure that users can only access information appropriate to their roles.
+[Normal] The platform is expected to be simple and easy to use for first-time users, accessible from both phones and computers, sufficiently fast for normal searches, and reliable when users make requests. The system should also be designed so that future features, such as online payment, can be added.
+[Normal] 7. Expected Outcome
+[Normal] BashaBondhu is intended to bring accommodation listings, availability information, property visits, reviews, owner communication, and room-item buying and selling into one platform. Ultimately, the system aims to reduce unnecessary phone calls and physical visits while making accommodation information easier to find and the overall process more organized and trustworthy.
+[Normal] The platform also has potential to generate revenue through premium plans and advertisements, with future services such as online payments providing additional opportunities.

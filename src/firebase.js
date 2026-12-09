@@ -8,6 +8,7 @@ const firebaseConfig = {
   appId: process.env.REACT_APP_FIREBASE_APP_ID,
 };
 
+/** Lazily initializes Firebase and returns its configured Auth instance. */
 export function getFirebaseAuth() {
   const missingConfig = Object.entries(firebaseConfig)
     .filter(([, value]) => !value)
@@ -19,6 +20,7 @@ export function getFirebaseAuth() {
     );
   }
 
+  // Reuse an existing app during reloads instead of initializing a duplicate.
   const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   return getAuth(app);
 }

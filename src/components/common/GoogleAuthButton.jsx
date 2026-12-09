@@ -1,4 +1,7 @@
+// Keep the provider button shared so login and registration use the same accessible trigger.
+/** Render a reusable Google sign-in button with caller-controlled content and state. */
 function GoogleAuthButton({ onClick, disabled = false, children }) {
+  // The parent can disable the trigger while an OAuth attempt is already in progress.
   return (
     <button
       className="google-auth-button"

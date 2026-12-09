@@ -15,6 +15,7 @@ import { registerGoogleUser } from '../../utils/googleOAuth';
 import { getFirebaseAuth } from '../../firebase';
 import './Register.css';
 
+/** Render account registration, including email verification and Google sign-up. */
 function Register() {
   const [accountType, setAccountType] = useState('');
   const [fullName, setFullName] = useState('');
@@ -29,12 +30,14 @@ function Register() {
   const navigate = useNavigate();
   const returnTo = getSafeReturnTo(location.state?.from);
 
+  /** Update the selected role and clear stale form feedback. */
   const selectAccountType = (event) => {
     setAccountType(event.target.value);
     setAuthMessage('');
     setAuthError(false);
   };
 
+  /** Register the Google identity for the selected account type. */
   const handleGoogleSuccess = async (tokenResponse) => {
     setAuthMessage('');
     setAuthError(false);
@@ -59,6 +62,7 @@ function Register() {
     },
   });
 
+  /** Start Google OAuth when its client configuration is available. */
   const handleGoogleAuth = () => {
     if (!process.env.REACT_APP_GOOGLE_CLIENT_ID) {
       setAuthMessage('Google OAuth is not configured. Set REACT_APP_GOOGLE_CLIENT_ID and restart the app.');
@@ -68,10 +72,12 @@ function Register() {
     googleLogin();
   };
 
+  /** Send verification mail back to this registration page. */
   const sendVerificationEmail = (user) => sendEmailVerification(user, {
     url: `${window.location.origin}/register`,
   });
 
+  /** Create the app profile for a verified Firebase identity and continue navigation. */
   const completeFirebaseRegistration = async (user) => {
     const profile = await registerFirebaseUser(
       accountType,
@@ -83,6 +89,7 @@ function Register() {
     });
   };
 
+  /** Refresh Firebase's cached user state before checking email verification. */
   const handleCheckVerification = async () => {
     setAuthMessage('');
     setAuthError(false);
@@ -108,6 +115,7 @@ function Register() {
     }
   };
 
+  /** Resend verification only for the matching signed-in email address. */
   const handleResendVerification = async () => {
     setAuthMessage('');
     setAuthError(false);
@@ -127,6 +135,7 @@ function Register() {
     }
   };
 
+  /** Validate registration fields, create or confirm the identity, and verify email. */
   const handleEmailSubmit = async (event) => {
     event.preventDefault();
     setAuthMessage('');
@@ -153,9 +162,11 @@ function Register() {
         if (error.code !== 'auth/email-already-in-use') {
           throw error;
         }
+        // Verify control of an existing address before continuing the registration flow.
         credential = await signInWithEmailAndPassword(auth, email.trim(), password);
       }
 
+      // Registration is complete only after the account's email has been verified.
       if (!credential.user.emailVerified) {
         setPendingVerification(true);
         await sendVerificationEmail(credential.user);
@@ -165,7 +176,9 @@ function Register() {
 
       await completeFirebaseRegistration(credential.user);
     } catch (error) {
-      setAuthMessage(error.message || 'Could not create your account. Please try again.');
+      setAuthMessage(error.code === 'auth/invalid-credential'
+        ? 'This email may already be registered. Try logging in or resetting your password.'
+        : error.message || 'Could not create your account. Please try again.');
       setAuthError(true);
     } finally {
       setIsWorking(false);

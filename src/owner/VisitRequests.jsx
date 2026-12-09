@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getOwnerVisitRequests, updateVisitRequest } from '../utils/visitRequestApi';
 
+/** Formats a visit timestamp for the owner's locale, marking invalid values clearly. */
 function formatVisitTime(value) {
   const date = new Date(value);
+  // Display the scheduled timestamp in the owner's locale and avoid rendering invalid dates.
   return Number.isNaN(date.getTime())
     ? 'Invalid date'
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+/** Lists tenant visit requests and lets the owner accept or reject pending visits. */
 function VisitRequests() {
   const [requests, setRequests] = useState([]);
   const [status, setStatus] = useState('loading');
@@ -38,11 +41,13 @@ function VisitRequests() {
     };
   }, [reloadKey]);
 
+  /** Saves the selected decision and reflects the status returned by the server. */
   const handleDecision = async (requestId, decision) => {
     setUpdatingId(requestId);
     setErrorMessage('');
     try {
       const updated = await updateVisitRequest(requestId, decision);
+      // Use the server's resulting status rather than assuming the requested decision was applied.
       setRequests((current) => current.map((request) => (
         request._id === requestId ? { ...request, status: updated.status } : request
       )));

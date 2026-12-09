@@ -56,6 +56,7 @@ test('sends authenticated admin moderation actions with encoded identifiers', as
   await updateAdminUserStatus('user/1', 'suspended');
   await warnAdminUser('user/1', 'Repeated spam');
   await removeAdminPost('post/1');
+  await removeAdminPost('item/1', 'marketplace');
   await updateAdminReport('report/1', 'resolved');
 
   expect(requestApi).toHaveBeenNthCalledWith(1, '/admin/users/user%2F1/status', {
@@ -72,7 +73,11 @@ test('sends authenticated admin moderation actions with encoded identifiers', as
     method: 'DELETE',
     token: 'admin-token',
   });
-  expect(requestApi).toHaveBeenNthCalledWith(4, '/admin/reports/report%2F1', {
+  expect(requestApi).toHaveBeenNthCalledWith(4, '/admin/marketplace-items/item%2F1', {
+    method: 'DELETE',
+    token: 'admin-token',
+  });
+  expect(requestApi).toHaveBeenNthCalledWith(5, '/admin/reports/report%2F1', {
     method: 'PATCH',
     token: 'admin-token',
     body: JSON.stringify({ status: 'resolved' }),

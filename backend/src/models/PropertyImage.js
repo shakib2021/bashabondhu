@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 
+// Keep binary listing images separate from accommodation documents to limit property record size.
 const propertyImageSchema = new mongoose.Schema({
   propertyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Accommodation', required: true, index: true },
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },

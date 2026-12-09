@@ -5,6 +5,7 @@ import { getStoredUser } from '../../utils/authStorage';
 import { startChat } from '../../utils/chatApi';
 import './Chat.css';
 
+/** Provide a sign-in-aware message form for starting a listing conversation. */
 function ChatComposer({ listingType, listingId, listingTitle, recipientName, returnTo }) {
   const session = getStoredUser();
   const navigate = useNavigate();
@@ -12,14 +13,17 @@ function ChatComposer({ listingType, listingId, listingTitle, recipientName, ret
   const [error, setError] = useState('');
   const [isSending, setIsSending] = useState(false);
 
+  /** Start or resume the listing conversation with the trimmed draft. */
   const handleSubmit = async (event) => {
     event.preventDefault();
     const message = text.trim();
+    // Whitespace-only drafts should not create a conversation or reach the API.
     if (!message) return;
 
     setError('');
     setIsSending(true);
     try {
+      // Navigate with the server's canonical ID, which may refer to an existing conversation.
       const conversation = await startChat(listingType, listingId, message);
       navigate(`/messages?conversation=${encodeURIComponent(conversation.id)}`);
     } catch (requestError) {

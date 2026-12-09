@@ -11,6 +11,7 @@ import { getUserInfo, updateUserInfo } from '../utils/userApi';
 import '../owner/OwnerDashboard.css';
 import './TenantDashboard.css';
 
+/** Loads and manages a tenant's profile, with links to renter workspace features. */
 function TenantDashboard() {
   const [profile, setProfile] = useState(null);
   const [status, setStatus] = useState('loading');
@@ -28,6 +29,7 @@ function TenantDashboard() {
   });
   const navigate = useNavigate();
 
+  /** Loads the latest profile and routes users whose backend role is not tenant. */
   const loadProfile = useCallback(async () => {
     setStatus('loading');
     setErrorMessage('');
@@ -40,6 +42,7 @@ function TenantDashboard() {
         return;
       }
 
+      // Use the server profile role rather than assuming the cached session is current.
       const data = await getUserInfo(email);
       if (data.role !== 'tenant') {
         setStatus(data.role === 'owner' ? 'wrong-role-owner' : 'wrong-role');
@@ -47,6 +50,7 @@ function TenantDashboard() {
       }
 
       setProfile(data);
+      // Start edits from the latest saved profile instead of retaining a stale draft.
       setFormValues({
         fullName: data.fullName || '',
         phone: data.phone || '',
@@ -61,7 +65,9 @@ function TenantDashboard() {
     }
   }, []);
 
+  /** Starts a clean edit draft from the currently loaded profile. */
   const beginEditing = () => {
+    // Rehydrate the form each time it opens so a cancelled draft never reappears.
     setFormValues({
       fullName: profile.fullName || '',
       phone: profile.phone || '',
@@ -74,11 +80,14 @@ function TenantDashboard() {
     setIsEditing(true);
   };
 
+  /** Updates the controlled profile field that changed. */
   const handleProfileChange = (event) => {
     const { name, value } = event.target;
+    // Preserve other fields while a single controlled input changes.
     setFormValues((currentValues) => ({ ...currentValues, [name]: value }));
   };
 
+  /** Validates and saves profile edits, including clearing blank optional fields. */
   const handleProfileSubmit = async (event) => {
     event.preventDefault();
     setIsSaving(true);
@@ -93,6 +102,7 @@ function TenantDashboard() {
 
       const profileImage = formValues.profileImage.trim();
       if (profileImage) {
+        // Only allow web URLs; other protocols are not valid remote profile images.
         let imageUrl;
         try {
           imageUrl = new URL(profileImage);
@@ -106,6 +116,7 @@ function TenantDashboard() {
 
       const updates = {
         fullName,
+        // Null represents clearing an optional field in the profile API.
         phone: formValues.phone.trim() || null,
         address: formValues.address.trim() || null,
         occupation: formValues.occupation.trim() || null,
@@ -135,6 +146,7 @@ function TenantDashboard() {
     loadProfile();
   }, [loadProfile]);
 
+  /** Clears the local session and navigates to sign-in. */
   const handleSignOut = () => {
     clearUserProfile();
     navigate('/login');

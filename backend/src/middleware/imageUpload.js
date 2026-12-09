@@ -2,6 +2,7 @@ const multer = require('multer');
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
+// Configure bounded in-memory image parsing and normalize upload failures to API responses.
 function createImageUploadMiddleware({
   maxFileSize,
   maxFiles,
@@ -21,6 +22,7 @@ function createImageUploadMiddleware({
       fields: maxFields,
       fieldSize: maxFieldSize,
     },
+    // MIME type is an early filter; handlers still verify the uploaded bytes before storing them.
     fileFilter(req, file, callback) {
       if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
         callback(new Error(invalidTypeMessage));
@@ -29,10 +31,12 @@ function createImageUploadMiddleware({
       callback(null, true);
     },
   });
+  // Support both named file fields (verification) and repeated images (listing uploads).
   const parseUpload = fileFields
     ? upload.fields(fileFields)
     : upload.array(fieldName, maxFiles);
 
+  // Parse the configured form shape, reject expected client errors, and forward unexpected ones.
   return (req, res, next) => {
     parseUpload(req, res, (error) => {
       if (!error) return next();

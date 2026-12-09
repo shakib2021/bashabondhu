@@ -1,6 +1,7 @@
 const { applicationDefault, cert, getApp, getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 
+// Read the Firebase service-account JSON from either supported environment representation.
 function readServiceAccountFromEnv() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   const encoded = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
@@ -12,6 +13,7 @@ function readServiceAccountFromEnv() {
   return '';
 }
 
+// Resolve explicit service credentials when configured, otherwise use the host's default identity.
 function resolveFirebaseCredential() {
   const serialized = readServiceAccountFromEnv();
 
@@ -36,6 +38,7 @@ function resolveFirebaseCredential() {
   return cert(serviceAccount);
 }
 
+// Verify a Firebase ID token and return only the trusted profile fields used by account routes.
 async function getVerifiedFirebaseUser(idToken) {
   if (typeof idToken !== 'string' || !idToken.trim()) {
     const error = new Error('A Firebase ID token is required.');
@@ -48,6 +51,7 @@ async function getVerifiedFirebaseUser(idToken) {
     throw new Error('Firebase is not configured on the server.');
   }
 
+  // Reuse the initialized Admin SDK app so repeated requests don't create new instances.
   const firebaseApp = getApps().length > 0
     ? getApp()
     : initializeApp({
@@ -59,6 +63,7 @@ async function getVerifiedFirebaseUser(idToken) {
   try {
     decodedToken = await getAuth(firebaseApp).verifyIdToken(idToken);
   } catch (verificationError) {
+    // Translate expected invalid-token cases; preserve unexpected SDK/configuration failures.
     if (![
       'auth/argument-error',
       'auth/invalid-id-token',

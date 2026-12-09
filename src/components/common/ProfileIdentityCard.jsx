@@ -1,3 +1,4 @@
+/** Summarize a profile's identity, role, status, and completion progress. */
 function ProfileIdentityCard({ profile, roleLabel, statusLabel }) {
   const initials = profile.fullName
     ?.trim()
@@ -6,6 +7,7 @@ function ProfileIdentityCard({ profile, roleLabel, statusLabel }) {
     .map((part) => part[0])
     .join('')
     .toUpperCase();
+  // The progress indicator counts only the five contact/profile fields shown below.
   const completedDetails = [
     profile.fullName,
     profile.email,
@@ -23,6 +25,7 @@ function ProfileIdentityCard({ profile, roleLabel, statusLabel }) {
       </div>
       <div className="account-profile-hero-content">
         <div className="account-profile-avatar-wrap">
+          {/* Fall back to initials when the account has no profile image. */}
           {profile.profileImage ? (
             <img className="account-profile-avatar" src={profile.profileImage} alt={`${profile.fullName || 'Your'} profile`} />
           ) : (

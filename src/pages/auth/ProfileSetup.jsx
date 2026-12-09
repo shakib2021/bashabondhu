@@ -1,0 +1,1 @@
+// Intentionally empty placeholder; the current registration flow handles profile setup directly.

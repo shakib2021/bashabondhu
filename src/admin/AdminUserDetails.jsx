@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getAdminUserDetails } from '../utils/adminApi';
 
+/** Formats an optional timestamp, using an em dash for missing or invalid values. */
 function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 }
 
+/** Loads and presents a user's private account, warning, and listing details. */
 function AdminUserDetails() {
   const { userId } = useParams();
   const [user, setUser] = useState(null);
@@ -17,6 +19,7 @@ function AdminUserDetails() {
   useEffect(() => {
     let isMounted = true;
     setStatus('loading');
+    // The route parameter can change while a previous user's detail request is still in flight.
     getAdminUserDetails(userId)
       .then((result) => {
         if (isMounted) {
@@ -67,6 +70,7 @@ function AdminUserDetails() {
           </section>
 
           <section className="admin-detail-card" aria-labelledby="warnings-heading">
+            {/* Prefer the server's total when it exceeds the warning records in this response. */}
             <h2 id="warnings-heading">Warnings ({Math.max(user.warningCount || 0, user.warnings.length)})</h2>
             {user.warnings.length ? (
               <ul className="admin-warning-history">

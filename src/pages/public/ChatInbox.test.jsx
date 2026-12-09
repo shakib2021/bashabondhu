@@ -9,10 +9,8 @@ import { createContactRequest, getMyContactRequest, getOwnerContactDetails } fro
 import { createVisitRequest, getMyVisitRequest } from '../../utils/visitRequestApi';
 import {
   getMyMarketplaceItems,
-  getMyMarketplaceOrders,
   getMyMarketplaceOffers,
   markMarketplaceItemSold,
-  respondToMarketplaceOrder,
   respondToMarketplaceOffer,
 } from '../../utils/marketplaceApi';
 
@@ -48,10 +46,8 @@ vi.mock('../../utils/visitRequestApi', () => ({
 }));
 vi.mock('../../utils/marketplaceApi', () => ({
   getMyMarketplaceItems: vi.fn(),
-  getMyMarketplaceOrders: vi.fn(),
   getMyMarketplaceOffers: vi.fn(),
   markMarketplaceItemSold: vi.fn(),
-  respondToMarketplaceOrder: vi.fn(),
   respondToMarketplaceOffer: vi.fn(),
 }));
 
@@ -64,10 +60,8 @@ beforeEach(() => {
   getOwnerContactDetails.mockResolvedValue(null);
   getMyVisitRequest.mockResolvedValue(null);
   getMyMarketplaceItems.mockResolvedValue([]);
-  getMyMarketplaceOrders.mockResolvedValue([]);
   getMyMarketplaceOffers.mockResolvedValue([]);
   markMarketplaceItemSold.mockResolvedValue({});
-  respondToMarketplaceOrder.mockResolvedValue({ order: {}, item: {} });
   respondToMarketplaceOffer.mockResolvedValue({ _id: 'offer-1', amount: 900, status: 'accepted' });
   getMyChats.mockResolvedValue([{
     id: 'conversation-1',
@@ -161,7 +155,7 @@ test('lets a marketplace seller accept an offer from its conversation', async ()
   expect(screen.queryByRole('button', { name: 'Reject offer' })).not.toBeInTheDocument();
 });
 
-test('shows marketplace offer status in My listings without response buttons', async () => {
+test('shows offer actions for marketplace listings in My listings', async () => {
   getStoredUser.mockReturnValue({ id: 'seller-id', token: 'seller-token', role: 'tenant' });
   getMyMarketplaceItems.mockResolvedValue([{
     _id: 'item-1',
@@ -182,8 +176,8 @@ test('shows marketplace offer status in My listings without response buttons', a
 
   expect(await screen.findByText('৳900')).toBeInTheDocument();
   expect(screen.getByText('pending')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Accept offer' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Accept offer' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reject offer' })).toBeInTheDocument();
 });
 
 test('shows new chat messages received through Socket.IO immediately', async () => {

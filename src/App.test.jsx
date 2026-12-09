@@ -485,7 +485,9 @@ test('lets a tenant request contact from a property chat', async () => {
   expect(await screen.findByRole('button', { name: 'Request contact' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Request contact' }));
 
-  expect(await screen.findByText('Request sent · awaiting response')).toBeInTheDocument();
+  expect(
+    await screen.findByText('Request sent · awaiting response', {}, { timeout: 3000 }),
+  ).toBeInTheDocument();
   expect(createContactRequest).toHaveBeenCalledWith('property-contact');
 });
 

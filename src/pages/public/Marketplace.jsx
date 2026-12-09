@@ -8,10 +8,12 @@ import '../../components/common/footer.css';
 import { getMarketplaceItems } from '../../utils/marketplaceApi';
 import './Marketplace.css';
 
+/** Format a marketplace amount using Bangladeshi taka conventions. */
 const formatPrice = (value) => `৳${Number(value).toLocaleString('en-BD')}`;
 const CAROUSEL_AUTOPLAY_INTERVAL = 2000;
 const MARKETPLACE_AREAS = ['Mohammadpur', 'Dhanmondi', 'Uttara', 'Mirpur', 'Gulshan', 'Banani'];
 
+/** Browse marketplace listings with search, area filters, and a featured carousel. */
 function Marketplace() {
   const [search, setSearch] = useState('');
   const [activeSearch, setActiveSearch] = useState('');
@@ -23,6 +25,7 @@ function Marketplace() {
   const [status, setStatus] = useState('loading');
   const [errorMessage, setErrorMessage] = useState('');
   const [emblaRef, emblaApi] = useEmblaCarousel({ loop: true });
+  // Search results come from the API; the area chips narrow that result set locally.
   const filteredItems = useMemo(() => (
     selectedArea
       ? items.filter((item) => item.location?.toLowerCase().includes(selectedArea.toLowerCase()))
@@ -32,6 +35,7 @@ function Marketplace() {
   useEffect(() => {
     if (!emblaApi) return undefined;
 
+    /** Keep carousel indicators synchronized with Embla's selected slide. */
     const updateActiveSlide = () => setActiveSlide(emblaApi.selectedScrollSnap());
     updateActiveSlide();
     emblaApi.on('select', updateActiveSlide);
@@ -46,6 +50,7 @@ function Marketplace() {
   useEffect(() => {
     if (!emblaApi) return;
 
+    // Reset the selected index when filtering changes the slides and may invalidate it.
     emblaApi.reInit();
     emblaApi.scrollTo(0, true);
     setActiveSlide(0);
@@ -60,6 +65,7 @@ function Marketplace() {
       || status !== 'ready'
     ) return undefined;
 
+    // Autoplay only when multiple slides are ready and the user is not interacting.
     const intervalId = window.setInterval(
       () => emblaApi.scrollNext(),
       CAROUSEL_AUTOPLAY_INTERVAL,
@@ -88,6 +94,7 @@ function Marketplace() {
     };
   }, [activeSearch]);
 
+  /** Apply the entered query to the marketplace results. */
   const handleSearch = (event) => {
     event.preventDefault();
     setActiveSearch(search.trim());

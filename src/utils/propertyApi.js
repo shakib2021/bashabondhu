@@ -3,6 +3,7 @@ import { requestApi } from './apiClient';
 
 const API_ORIGIN = (process.env.REACT_APP_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 
+/** Rewrites API-relative image paths to absolute backend URLs. */
 export function normalizePropertyImages(property) {
   if (!property || !Array.isArray(property.images)) return property;
   return {
@@ -15,10 +16,12 @@ export function normalizePropertyImages(property) {
   };
 }
 
+/** Normalizes image URLs for every property in a response list. */
 function normalizePropertyList(properties) {
   return properties.map(normalizePropertyImages);
 }
 
+/** Creates a property, using multipart data only when images are supplied. */
 export async function createProperty(property, imageFiles = []) {
   const session = getStoredUser();
   if (!session?.token) {
@@ -27,6 +30,7 @@ export async function createProperty(property, imageFiles = []) {
 
   let body = JSON.stringify(property);
   if (imageFiles.length > 0) {
+    // Keep image-free submissions as JSON; uploads require multipart form data.
     const formData = new FormData();
     formData.append('property', JSON.stringify(property));
     imageFiles.forEach((file) => formData.append('images', file));
@@ -41,6 +45,7 @@ export async function createProperty(property, imageFiles = []) {
   return normalizePropertyImages(result.property);
 }
 
+/** Replaces a property record and its uploaded images. */
 export async function updateProperty(propertyId, property, imageFiles = []) {
   const session = getStoredUser();
   if (!session?.token) {
@@ -59,6 +64,7 @@ export async function updateProperty(propertyId, property, imageFiles = []) {
   return normalizePropertyImages(result.property);
 }
 
+/** Deletes a property owned by the signed-in user. */
 export async function deleteProperty(propertyId) {
   const session = getStoredUser();
   if (!session?.token) {
@@ -71,6 +77,7 @@ export async function deleteProperty(propertyId) {
   });
 }
 
+/** Fetches the signed-in owner's properties. */
 export async function getMyProperties() {
   const session = getStoredUser();
   if (!session?.token) {
@@ -84,6 +91,7 @@ export async function getMyProperties() {
   return normalizePropertyList(result.properties);
 }
 
+/** Fetches all publicly visible properties. */
 export async function getPublicProperties() {
   const result = await requestApi('/properties');
   if (!Array.isArray(result.properties)) {
@@ -92,6 +100,7 @@ export async function getPublicProperties() {
   return normalizePropertyList(result.properties);
 }
 
+/** Fetches one public property and validates its comment list. */
 export async function getPublicProperty(propertyId) {
   const result = await requestApi(`/properties/${encodeURIComponent(propertyId)}`);
   if (!result.property || !Array.isArray(result.property.comments)) {
@@ -100,6 +109,7 @@ export async function getPublicProperty(propertyId) {
   return normalizePropertyImages(result.property);
 }
 
+/** Adds a comment to a property listing. */
 export async function createPropertyComment(propertyId, text) {
   const session = getStoredUser();
   if (!session?.token) {
@@ -114,6 +124,7 @@ export async function createPropertyComment(propertyId, text) {
   return result.comment;
 }
 
+/** Replies to a comment on a property listing. */
 export async function createPropertyCommentReply(propertyId, commentId, text) {
   const session = getStoredUser();
   if (!session?.token) {
@@ -131,6 +142,7 @@ export async function createPropertyCommentReply(propertyId, commentId, text) {
   return result.reply;
 }
 
+/** Fetches the current user's contact request for a property, if any. */
 export async function getMyContactRequest(propertyId) {
   const session = getStoredUser();
   if (!session?.token) {
@@ -143,6 +155,7 @@ export async function getMyContactRequest(propertyId) {
   return result.contactRequest || null;
 }
 
+/** Fetches owner contact details when the current user is authorized. */
 export async function getOwnerContactDetails(propertyId) {
   const session = getStoredUser();
   if (!session?.token) {
@@ -158,6 +171,7 @@ export async function getOwnerContactDetails(propertyId) {
   return result.owner;
 }
 
+/** Submits a tenant's request to contact the property owner. */
 export async function createContactRequest(propertyId) {
   const session = getStoredUser();
   if (!session?.token) {

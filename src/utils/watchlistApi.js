@@ -2,6 +2,7 @@ import { getStoredUser } from './authStorage';
 import { requestApi } from './apiClient';
 import { normalizePropertyImages } from './propertyApi';
 
+/** Returns the signed-in user's session token or requires authentication. */
 function getSessionToken() {
   const session = getStoredUser();
   if (!session?.token) {
@@ -10,6 +11,7 @@ function getSessionToken() {
   return session.token;
 }
 
+/** Fetches and normalizes the signed-in user's saved properties. */
 export async function getMyWatchlist() {
   const result = await requestApi('/users/me/watchlist', { token: getSessionToken() });
   if (!Array.isArray(result.properties)) {
@@ -18,6 +20,7 @@ export async function getMyWatchlist() {
   return result.properties.map(normalizePropertyImages);
 }
 
+/** Adds or removes a property from the signed-in user's watchlist. */
 export async function setPropertyWatched(propertyId, watched) {
   const result = await requestApi(`/users/me/watchlist/${encodeURIComponent(propertyId)}`, {
     method: 'PUT',

@@ -18,13 +18,19 @@ const POPULAR_RATING = 4.5;
 const NEW_LISTING_WINDOW = 2 * 24 * 60 * 60 * 1000;
 const CAROUSEL_AUTOPLAY_INTERVAL = 2000;
 const MARKETPLACE_PREVIEW_COUNT = 4;
+// Art classes cycle through the available illustrated listing backgrounds.
 const artworkClasses = ['home-art-one', 'home-art-two', 'home-art-three', 'home-art-four'];
+// Map common gender search words to the canonical filter values stored with listings.
 const genderSearchTerms = {
   men: ['men', 'male'],
   women: ['women', 'female'],
   any: ['any', 'either'],
 };
 
+/**
+ * Renders the shared loading treatment used in the home page sections.
+ * The compact variant is used inside the listings area.
+ */
 function HomeLoader({ compact = false }) {
   return (
     <AppLoader
@@ -35,8 +41,13 @@ function HomeLoader({ compact = false }) {
   );
 }
 
+/**
+ * Filters rental listings by selected gender, accommodation type, and text terms.
+ * Gender words are handled separately so they match structured listing fields.
+ */
 function filterProperties(properties, query, genderFilter, accommodationFilter) {
   const searchTerms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  // Gender keywords are treated as structured filters, not literal words in listing descriptions.
   const genderTerms = Object.entries(genderSearchTerms)
     .filter(([, terms]) => searchTerms.some((term) => terms.includes(term)))
     .map(([gender]) => gender);
@@ -71,6 +82,10 @@ function filterProperties(properties, query, genderFilter, accommodationFilter) 
   });
 }
 
+/**
+ * Builds the visual artwork and verification/highlight badges for a listing card.
+ * It also renders report and watchlist controls for the current property.
+ */
 function ListingArtwork({
   property,
   propertyId,
@@ -84,6 +99,7 @@ function ListingArtwork({
   const age = Date.now() - postedAt;
   const badges = [];
 
+  // Popular and recently published listings receive a visible highlight tag.
   if (Number(property.rating) >= POPULAR_RATING) badges.push('Popular');
   if (Number.isFinite(postedAt) && age >= 0 && age <= NEW_LISTING_WINDOW) badges.push('New listing');
 
@@ -119,9 +135,14 @@ function ListingArtwork({
   );
 }
 
+/**
+ * Displays the public home page, including featured listings, rental filters,
+ * saved homes, and a marketplace preview.
+ */
 function Home() {
   const location = useLocation();
   const navigate = useNavigate();
+  // URL search parameters keep the listing search term shareable and navigable.
   const [searchParams, setSearchParams] = useSearchParams();
   const [properties, setProperties] = useState([]);
   const [marketplaceItems, setMarketplaceItems] = useState([]);
@@ -142,6 +163,7 @@ function Home() {
   const [accommodationFilter, setAccommodationFilter] = useState('all');
   const [emblaRef, emblaApi] = useEmblaCarousel({ loop: true });
   const searchTerm = (searchParams.get('search') || '').trim();
+  // Derive filter choices from the available API data so only valid options are shown.
   const genderOptions = [...new Set(properties.map((property) => (
     (property.gender || 'any').trim().toLowerCase()
   )))].sort();
@@ -149,6 +171,7 @@ function Home() {
     .map((property) => property.accommodation_type?.trim())
     .filter(Boolean))].sort((first, second) => first.localeCompare(second));
   const hasActiveFilters = searchTerm || genderFilter !== 'all' || accommodationFilter !== 'all';
+  // Apply filters before deciding whether to show the full grid or the featured first six.
   const filteredProperties = filterProperties(
     properties,
     searchTerm,
@@ -158,10 +181,14 @@ function Home() {
   const displayedProperties = hasActiveFilters ? filteredProperties : filteredProperties.slice(0, 6);
   const featuredProperties = properties.slice(0, 5);
   const isWatchlistLoading = watchlistStatus === 'loading';
+  // Preserve the complete page URL so sign-in can return the visitor to the same view.
   const returnTo = `${location.pathname}${location.search}${location.hash}`;
 
+  // Keep local session state synchronized with auth changes from this tab and other tabs.
   useEffect(() => {
+    // Reads the latest stored session whenever an auth event occurs.
     const syncUser = () => setUserSession(getStoredUser());
+    // The storage event covers other tabs; this custom event syncs auth changes in the current tab.
     window.addEventListener('bashabondhu:auth-change', syncUser);
     window.addEventListener('storage', syncUser);
     return () => {
@@ -170,12 +197,14 @@ function Home() {
     };
   }, []);
 
+  // Clears URL and field-based filters and restores the default listing view.
   const clearFilters = () => {
     setGenderFilter('all');
     setAccommodationFilter('all');
     setSearchParams({});
   };
 
+  // Fetch the public listing feed and ignore any late response after a remount or retry.
   useEffect(() => {
     let isMounted = true;
     setLoadStatus('loading');
@@ -199,6 +228,7 @@ function Home() {
     };
   }, [reloadKey]);
 
+  // Load the marketplace preview independently so it does not block rentals.
   useEffect(() => {
     let isMounted = true;
 
@@ -221,6 +251,7 @@ function Home() {
     };
   }, []);
 
+  // Load the signed-in user's watchlist and convert the result to a set of string IDs.
   useEffect(() => {
     let isMounted = true;
 
@@ -238,6 +269,7 @@ function Home() {
     getMyWatchlist()
       .then((listings) => {
         if (isMounted) {
+          // Normalize IDs because API responses may expose either Mongo's _id or a serialized id.
           setWatchedPropertyIds(new Set(listings.map((property) => String(property._id || property.id))));
           setWatchlistStatus('ready');
         }
@@ -254,9 +286,11 @@ function Home() {
     };
   }, [userSession?.id, userSession?.token, watchlistReloadKey]);
 
+  // Mirror the carousel API's active index into React state for indicators and accessibility.
   useEffect(() => {
     if (!emblaApi) return undefined;
 
+    // Writes the currently selected Embla slide index back to React state.
     const updateActiveSlide = () => setActiveSlide(emblaApi.selectedScrollSnap());
     updateActiveSlide();
     emblaApi.on('select', updateActiveSlide);
@@ -268,11 +302,14 @@ function Home() {
     };
   }, [emblaApi]);
 
+  // Reset the carousel when listing data changes to avoid retaining an invalid slide position.
   useEffect(() => {
+    // A refreshed listing set can change carousel length, so restart at a valid first slide.
     setActiveSlide(0);
     emblaApi?.scrollTo(0, true);
   }, [emblaApi, properties]);
 
+  // Automatically advance featured listings until interaction or load state pauses cycling.
   useEffect(() => {
     if (
       !emblaApi
@@ -282,6 +319,7 @@ function Home() {
       || loadStatus !== 'ready'
     ) return undefined;
 
+    // Stop cycling while hovered/focused/paused to keep the active listing readable.
     const intervalId = window.setInterval(
       () => emblaApi.scrollNext(),
       CAROUSEL_AUTOPLAY_INTERVAL,
@@ -289,10 +327,12 @@ function Home() {
     return () => window.clearInterval(intervalId);
   }, [emblaApi, featuredProperties.length, isCarouselHovered, isCarouselPaused, loadStatus]);
 
+  // Route unauthenticated watchlist/report actions back through login with a return URL.
   const handleSignInRequired = () => {
     navigate('/login', { state: { from: returnTo } });
   };
 
+  // Keep watchlist UI state in sync after a child control adds or removes a listing.
   const handleWatchlistChange = (propertyId, watched) => {
     setWatchedPropertyIds((currentIds) => {
       const updatedIds = new Set(currentIds);
@@ -632,6 +672,9 @@ function Home() {
   );
 }
 
+/**
+ * Formats marketplace prices using Bengali taka and Bangladesh-friendly number grouping.
+ */
 function formatMarketplacePrice(value) {
   return `৳${Number(value).toLocaleString('en-BD')}`;
 }

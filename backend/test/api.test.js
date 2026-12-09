@@ -262,6 +262,7 @@ function createTestApp() {
         const matchingItems = marketplaceItems.filter((item) => Object.entries(query).every(([field, value]) => (
           String(item[field]) === String(value)
         )));
+        let populateSeller = false;
         return {
           sort() {
             return this;
@@ -269,10 +270,29 @@ function createTestApp() {
           limit() {
             return this;
           },
+          populate() {
+            populateSeller = true;
+            return this;
+          },
           async lean() {
-            return matchingItems;
+            return matchingItems.map((item) => {
+              const seller = users.get(String(item.sellerId));
+              return {
+                ...item,
+                sellerId: populateSeller && seller ? {
+                  _id: seller._id,
+                  fullName: seller.fullName,
+                  email: seller.email,
+                } : item.sellerId,
+              };
+            });
           },
         };
+      },
+      async findByIdAndDelete(id) {
+        const index = marketplaceItems.findIndex((item) => String(item._id) === String(id));
+        if (index < 0) return null;
+        return marketplaceItems.splice(index, 1)[0];
       },
     },
     AccommodationModel: {
@@ -898,6 +918,18 @@ test('admin workspace endpoints restrict access and allow moderation', async () 
     status: 'Available',
     createdAt: new Date(),
   });
+  const itemId = '650000000000000000000076';
+  marketplaceItems.push({
+    _id: itemId,
+    sellerId: 'owner-user',
+    sellerName: 'Property Owner',
+    title: 'Used chair',
+    location: 'Dhanmondi',
+    price: 3500,
+    condition: 'Good',
+    status: 'available',
+    createdAt: new Date(),
+  });
   reports.push({
     _id: reportId,
     propertyId: postId,
@@ -944,6 +976,10 @@ test('admin workspace endpoints restrict access and allow moderation', async () 
     .set('Authorization', 'Bearer signed-test-token');
   assert.equal(postList.status, 200);
   assert.equal(postList.body.posts[0].owner.fullName, 'Property Owner');
+  const marketplacePost = postList.body.posts.find((post) => post.type === 'marketplace');
+  assert.equal(marketplacePost.id, itemId);
+  assert.equal(marketplacePost.price, 3500);
+  assert.equal(marketplacePost.owner.email, 'owner@example.com');
 
   const removeForbidden = await request(testApp)
     .delete(`/api/admin/posts/${postId}`)
@@ -954,6 +990,16 @@ test('admin workspace endpoints restrict access and allow moderation', async () 
     .set('Authorization', 'Bearer signed-test-token');
   assert.equal(removed.status, 200);
   assert.equal(properties.length, 0);
+
+  const removeMarketplaceForbidden = await request(testApp)
+    .delete(`/api/admin/marketplace-items/${itemId}`)
+    .set('Authorization', 'Bearer tenant-test-token');
+  assert.equal(removeMarketplaceForbidden.status, 403);
+  const removedMarketplace = await request(testApp)
+    .delete(`/api/admin/marketplace-items/${itemId}`)
+    .set('Authorization', 'Bearer signed-test-token');
+  assert.equal(removedMarketplace.status, 200);
+  assert.equal(marketplaceItems.length, 0);
 
   const reviewed = await request(testApp)
     .patch(`/api/admin/reports/${reportId}`)

@@ -14,6 +14,7 @@ const REPORT_REASONS = [
   ['other', 'Other'],
 ];
 
+/** Provide listing-report controls with sign-in gating and submission feedback. */
 function ReportListingButton({ propertyId, propertyTitle, onSignInRequired }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -22,8 +23,10 @@ function ReportListingButton({ propertyId, propertyTitle, onSignInRequired }) {
   const [status, setStatus] = useState('idle');
   const [errorMessage, setErrorMessage] = useState('');
 
+  /** Open the report form, requesting sign-in first when needed. */
   const openReportForm = () => {
     setIsMenuOpen(false);
+    // Reporting requires an authenticated user; let the page preserve its own return destination.
     if (!getStoredUser()?.token) {
       onSignInRequired?.();
       return;
@@ -33,6 +36,7 @@ function ReportListingButton({ propertyId, propertyTitle, onSignInRequired }) {
     setErrorMessage('');
   };
 
+  /** Validate the selected reason and submit the report to the review queue. */
   const submitReport = async (event) => {
     event.preventDefault();
     if (!category) {
@@ -44,6 +48,7 @@ function ReportListingButton({ propertyId, propertyTitle, onSignInRequired }) {
     setErrorMessage('');
     try {
       await reportProperty(propertyId, { category, details });
+      // Keep the submitted state so the form can show a confirmation instead of inviting duplicates.
       setStatus('submitted');
     } catch (error) {
       setStatus('idle');

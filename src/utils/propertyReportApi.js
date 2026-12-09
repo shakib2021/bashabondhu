@@ -1,6 +1,7 @@
 import { getStoredUser } from './authStorage';
 import { requestApi } from './apiClient';
 
+/** Submits a report about a property listing. */
 export async function reportProperty(propertyId, { category, details }) {
   const session = getStoredUser();
   if (!session?.token) {
@@ -18,6 +19,7 @@ export async function reportProperty(propertyId, { category, details }) {
   return result.report;
 }
 
+/** Submits a report for a supported property, comment, item, or user target. */
 export async function reportContent({ targetType, targetId, propertyId, category, details }) {
   const session = getStoredUser();
   if (!session?.token) {
@@ -25,6 +27,7 @@ export async function reportContent({ targetType, targetId, propertyId, category
   }
 
   let endpoint;
+  // Each report target uses its own backend route and identifier shape.
   if (targetType === 'property-comment') {
     endpoint = `/properties/${encodeURIComponent(propertyId)}/comments/${encodeURIComponent(targetId)}/reports`;
   } else if (targetType === 'marketplace-item') {

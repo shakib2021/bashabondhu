@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getOwnerContactRequests, updateContactRequest } from '../utils/contactRequestApi';
 
+/** Lists tenant inquiries and lets the owner accept or reject pending requests. */
 function ContactRequests() {
   const [requests, setRequests] = useState([]);
   const [status, setStatus] = useState('loading');
@@ -30,11 +31,13 @@ function ContactRequests() {
     };
   }, [reloadKey]);
 
+  /** Saves the selected decision and reflects the server's resulting request status. */
   const handleDecision = async (requestId, decision) => {
     setUpdatingId(requestId);
     setErrorMessage('');
     try {
       const updated = await updateContactRequest(requestId, decision);
+      // Keep the request actionable if the server rejects the decision.
       setRequests((current) => current.map((request) => (
         request._id === requestId ? { ...request, status: updated.status } : request
       )));
@@ -45,6 +48,7 @@ function ContactRequests() {
     }
   };
 
+  // Count only requests that still need an owner decision.
   const pendingCount = requests.filter((request) => request.status === 'pending').length;
 
   return (

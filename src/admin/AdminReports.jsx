@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getAdminReports, updateAdminReport } from '../utils/adminApi';
 
+/** Displays reported listings and lets admins record a review outcome. */
 function AdminReports() {
   const [reports, setReports] = useState([]);
   const [filter, setFilter] = useState('pending');
@@ -29,16 +30,19 @@ function AdminReports() {
     };
   }, []);
 
+  // Filtering is local because the admin report feed is already loaded for this view.
   const filteredReports = useMemo(
     () => reports.filter((report) => filter === 'all' || report.status === filter),
     [reports, filter],
   );
 
+  /** Persists a review decision before updating the report shown in the list. */
   const handleReview = async (report, nextStatus) => {
     setBusyReportId(report.id);
     setErrorMessage('');
     try {
       await updateAdminReport(report.id, nextStatus);
+      // Reflect a decision only after the server confirms the report status change.
       setReports((items) => items.map((item) => (
         item.id === report.id ? { ...item, status: nextStatus } : item
       )));

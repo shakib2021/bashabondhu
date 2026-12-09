@@ -1,0 +1,129 @@
+[Normal] BashaBondhu
+[Normal] Client Requirement Document
+[Normal] 1. About the Project
+[Normal] We want to develop a simple online platform called BashaBondhu to help people find rooms, messes, sublets, and rental accommodations more easily.
+[Normal] Our main target users are students, newly employed people, tenants, and house owners living in or moving to urban areas of Bangladesh.
+[Normal] At present, people usually find accommodation through Facebook groups, phone calls, personal contacts, or by visiting different places physically. We want to make this process easier by bringing the necessary information into one place.
+[Normal] 2. What Problem Do We Want to Solve?
+[Normal] Finding a suitable room or mess can take a lot of time. People often have to contact many house owners or visit different places before finding something suitable.
+[Normal] We also face problems such as:
+[Normal] Information about rooms is not available in one place.
+[Normal] Rent and facilities may not be clearly mentioned.
+[Normal] It is difficult to know whether a room is actually available.
+[Normal] Tenants and house owners may have difficulty trusting each other.
+[Normal] Verbal booking can create misunderstandings.
+[Normal] Important information may be lost when communication happens through phone calls or social media.
+[Normal] House owners may have vacant rooms but have difficulty finding tenants.
+[Normal] We want BashaBondhu to make this process easier and more organized.
+[Normal] 3. What Do We Want from the Platform?
+[Normal] We want users to be able to search for suitable accommodation based on their needs.
+[Normal] A person looking for a room should be able to:
+[Normal] Search by area or location.
+[Normal] See the monthly rent.
+[Normal] See what facilities are available.
+[Normal] See whether the room is available.
+[Normal] Save rooms they are interested in.
+[Normal] Contact the owner after logging in.
+[Normal] Request a visit to the property.
+[Normal] Know whether their visit request was accepted or rejected.
+[Normal] Receive updates about their requests.
+[Normal] 4. For People Looking for Accommodation
+[Normal] We want the platform to provide different types of accommodation, such as:
+[Normal] Mess
+[Normal] Sublet
+[Normal] Bachelor accommodation
+[Normal] Rental rooms or houses
+[Normal] Users should be able to narrow their search according to:
+[Normal] Location
+[Normal] Rent range
+[Normal] Room type
+[Normal] Number of rooms
+[Normal] Users should also be able to save their preferred listings so that they can check them later.
+[Normal] 5. Reviews and Ratings
+[Normal] We want users who have actually rented an accommodation to be able to give a rating from 1 to 5 stars and write a review.
+[Normal] We do not want random people to post fake reviews. Therefore, only users who have actually rented the accommodation should be allowed to review it.
+[Normal] Users should also have a way to report reviews that they believe are abusive or misleading.
+[Normal] 6. Visiting a Property
+[Normal] If a user is interested in a room or house, they should be able to request a visit by selecting a preferred date.
+[Normal] The owner should be able to:
+[Normal] Accept the request.
+[Normal] Reject the request.
+[Normal] The user should be able to see whether the request is:
+[Normal] Pending
+[Normal] Approved
+[Normal] Rejected
+[Normal] The user should also receive an update when the owner responds.
+[Normal] 7. Requirements for House Owners
+[Normal] House owners should have their own area where they can manage their accommodations.
+[Normal] They should be able to:
+[Normal] Add a new room or house.
+[Normal] Edit information about an existing listing.
+[Normal] Delete a listing.
+[Normal] Upload pictures.
+[Normal] Mention rent and available facilities.
+[Normal] Update whether the accommodation is available, booked, or rented.
+[Normal] See visit requests from interested users.
+[Normal] Accept or reject visit requests.
+[Normal] We want owners to be able to manage their accommodations without depending on phone calls or social media posts.
+[Normal] 8. Buying and Selling Room Items
+[Normal] We also want to include a simple buying and selling section for items related to rooms and accommodation.
+[Normal] For example, a person moving out of a mess may want to sell furniture or other useful room items to another person.
+[Normal] A seller should be able to:
+[Normal] Post an item for sale.
+[Normal] Add pictures.
+[Normal] Mention the item's price.
+[Normal] Mention its condition.
+[Normal] Mention the location of the item.
+[Normal] Receive price offers from interested buyers.
+[Normal] Reply to buyers.
+[Normal] Accept or reject an offer.
+[Normal] Mark the item as sold.
+[Normal] A buyer should be able to:
+[Normal] Browse available items.
+[Normal] Search for an item by name.
+[Normal] See the price, condition, pictures, and location.
+[Normal] Offer a price to the seller.
+[Normal] See the seller's reply.
+[Normal] The actual exchange of money and the final transaction will take place offline between the buyer and seller.
+[Normal] 9. Admin Requirements
+[Normal] We also want an administrator to manage the platform and maintain trust between users.
+[Normal] The administrator should be able to:
+[Normal] Approve or reject accommodation listings.
+[Normal] Approve or reject buying and selling posts.
+[Normal] Manage user accounts.
+[Normal] Give warnings to users.
+[Normal] Block users when necessary.
+[Normal] Remove fake or misleading listings.
+[Normal] Check reported reviews.
+[Normal] Handle reported users and listings.
+[Normal] Manage premium plans.
+[Normal] Take action against repeated scammers.
+[Normal] Control when owner contact numbers are visible.
+[Normal] 10. Notifications
+[Normal] Users should receive notifications when there is an important update related to their activity.
+[Normal] For example:
+[Normal] A visit request is approved.
+[Normal] A visit request is rejected.
+[Normal] An accommodation listing is updated.
+[Normal] A booking or listing status changes.
+[Normal] 11. Privacy and Safety
+[Normal] We want users' personal information to be protected.
+[Normal] In particular:
+[Normal] Users should have to log in before seeing an owner's contact information.
+[Normal] Passwords and account information should be kept secure.
+[Normal] Different users should only be able to access information related to their role.
+[Normal] Users' contact information should not be unnecessarily exposed.
+[Normal] 12. General Expectations
+[Normal] We want the platform to be:
+[Normal] Simple to use.
+[Normal] Easy to understand for first-time users.
+[Normal] Usable from both phones and computers.
+[Normal] Fast enough for normal searches.
+[Normal] Reliable when users make requests.
+[Normal] Able to prevent two people from booking the same available room.
+[Normal] We also want the platform to be flexible enough so that additional features, such as online payment, can be added in the future.
+[Normal] 13. Our Main Expectation
+[Normal] Our main goal is to make finding and managing accommodation easier for students, newly employed people, tenants, and house owners.
+[Normal] We want BashaBondhu to bring accommodation listings, availability information, visit requests, reviews, owner communication, and room-item buying and selling into one simple platform.
+[Normal] The platform should reduce unnecessary phone calls and physical visits, make information easier to find, and create a more organized and trustworthy experience for both tenants and house owners.
+[Normal] Thanks

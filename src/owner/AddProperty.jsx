@@ -23,6 +23,7 @@ const rentalGenders = [
   { value: 'any', label: 'Any gender' },
 ];
 
+/** Creates or edits a property listing, including retained and newly selected photos. */
 function AddProperty() {
   const { profile } = useOutletContext();
   const { propertyId } = useParams();
@@ -64,9 +65,11 @@ function AddProperty() {
     };
   }, [isEditing, propertyId]);
 
+  /** Converts form input to the API shape and saves the listing or shows its preview. */
   const handlePreview = async (event) => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    /** Converts newline-separated form text into a trimmed list without empty entries. */
     const splitLines = (value) => value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
 
     const listing = {
@@ -81,6 +84,7 @@ function AddProperty() {
       bedrooms: Number(values.get('bedrooms')),
       bathrooms: Number(values.get('bathrooms')),
       facilities: splitLines(values.get('facilities')),
+      // Retained URLs remain part of the listing; newly selected files are uploaded separately.
       images: keptPhotos,
       status: values.get('status'),
       gender: values.get('gender'),
@@ -230,6 +234,7 @@ function AddProperty() {
                   onChange={(event) => {
                     const selected = Array.from(event.target.files || []);
                     const oversizedFile = selected.find((file) => file.size > MAX_PROPERTY_PHOTO_SIZE);
+                    // Accumulate files from repeated picker use so each batch shares the same limits.
                     const combined = [...selectedPhotos, ...selected];
                     const totalSize = combined.reduce((total, file) => total + file.size, 0);
                     event.target.value = '';

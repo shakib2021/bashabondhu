@@ -64,7 +64,8 @@ The backend also uses the Strategy pattern in `src/utils/imageValidation.js`: it
 - `GET /api/admin/users` and `GET /api/admin/users/:userId` — admins can view account summaries and private profile details, warning history, and property/marketplace posts.
 - `POST /api/admin/users/:userId/warnings` — admins can issue a written warning (up to 300 characters); users receive an in-app notification.
 - `PATCH /api/admin/users/:userId/status` — admins can suspend or reactivate non-admin accounts.
-- `GET /api/admin/posts` and `DELETE /api/admin/posts/:postId` — admins can list and permanently remove property posts.
+- `GET /api/admin/posts` — admins can list the latest property and buy/sell posts.
+- `DELETE /api/admin/posts/:postId` and `DELETE /api/admin/marketplace-items/:itemId` — admins can permanently remove property and buy/sell posts, respectively.
 - `PATCH /api/admin/reports/:reportId` — admins mark a pending report `reviewed` or `dismissed`.
 - `POST /api/properties` — owners can create listings using JSON or multipart form data. Multipart requests send a `property` JSON field and up to 6 `images` files (JPEG, PNG, or WebP; up to 5 MB each and 12 MB combined).
 - `PUT /api/properties/:propertyId` and `DELETE /api/properties/:propertyId` — owners can update or delete their own listings. Updates retain only the existing image URLs included in the `images` list and can add new multipart `images` files.

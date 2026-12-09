@@ -12,6 +12,7 @@ const MAX_PHOTOS = 6;
 const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
 const MAX_TOTAL_PHOTO_SIZE = 12 * 1024 * 1024;
 
+/** Render the authenticated seller form for publishing a marketplace listing. */
 function SellMarketplaceItem() {
   const navigate = useNavigate();
   const session = getStoredUser();
@@ -23,9 +24,11 @@ function SellMarketplaceItem() {
     return <Navigate to="/login" replace state={{ from: '/marketplace/sell' }} />;
   }
 
+  /** Validate all selected images against individual and aggregate upload limits. */
   const handleImages = (event) => {
     setErrorMessage('');
     const files = Array.from(event.target.files || []);
+    // Validate the full selection before upload so oversized batches never reach the API.
     if (files.length > MAX_PHOTOS) {
       setErrorMessage(`Choose up to ${MAX_PHOTOS} photos.`);
       event.target.value = '';
@@ -47,10 +50,12 @@ function SellMarketplaceItem() {
     setImages(files);
   };
 
+  /** Create the listing from form fields and the separately tracked image files. */
   const handleSubmit = async (event) => {
     event.preventDefault();
     setErrorMessage('');
     setIsSaving(true);
+    // Text fields use FormData; selected image files are tracked separately for the multipart request.
     const values = new FormData(event.currentTarget);
     try {
       const item = await createMarketplaceItem({

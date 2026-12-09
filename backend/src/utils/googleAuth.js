@@ -1,6 +1,7 @@
 const GOOGLE_USER_INFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 const GOOGLE_TOKEN_INFO_URL = 'https://oauth2.googleapis.com/tokeninfo';
 
+// Validate a Google access token and cross-check its verified profile before returning identity data.
 async function getVerifiedGoogleUser(accessToken, googleClientId = process.env.GOOGLE_CLIENT_ID) {
   if (typeof accessToken !== 'string' || !accessToken.trim()) {
     const error = new Error('A Google access token is required.');
@@ -12,6 +13,7 @@ async function getVerifiedGoogleUser(accessToken, googleClientId = process.env.G
     throw new Error('Google OAuth is not configured on the server.');
   }
 
+  // Validate the token audience and verification claim before fetching profile data.
   const tokenInfoResponse = await fetch(
     `${GOOGLE_TOKEN_INFO_URL}?${new URLSearchParams({ access_token: accessToken })}`,
   );
@@ -38,6 +40,7 @@ async function getVerifiedGoogleUser(accessToken, googleClientId = process.env.G
   }
 
   const profile = await response.json();
+  // Cross-check identity fields from both Google responses before using the profile.
   if (
     !profile.sub
     || profile.sub !== tokenInfo.sub
