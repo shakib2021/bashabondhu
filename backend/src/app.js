@@ -1864,6 +1864,7 @@ function createApp({
       const visitRequests = properties.flatMap((property) => (
         (property.visitRequests || []).map((visitRequest) => ({
           _id: visitRequest._id,
+          requesterId: String(visitRequest.userId),
           status: visitRequest.status,
           requesterName: visitRequest.requesterName,
           requesterEmail: visitRequest.requesterEmail,

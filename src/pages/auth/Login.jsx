@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { reload, sendEmailVerification, signInWithEmailAndPassword } from 'firebase/auth';
 import { useGoogleLogin } from '@react-oauth/google';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import GoogleAuthButton from '../../components/common/GoogleAuthButton';
@@ -11,6 +11,7 @@ import {
 } from '../../utils/firebaseAuth';
 import { loginGoogleUser } from '../../utils/googleOAuth';
 import { getFirebaseAuth } from '../../firebase';
+import { clearUserProfile } from '../../utils/authStorage';
 import './Login.css';
 
 /** Render the login and password-reset flows, then route verified users onward. */
@@ -20,6 +21,7 @@ function Login() {
   const [isWorking, setIsWorking] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [showPasswordReset, setShowPasswordReset] = useState(false);
+  const [verificationUser, setVerificationUser] = useState(null);
   const [email, setEmail] = useState('');
   const [resetEmail, setResetEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -64,21 +66,51 @@ function Login() {
     googleLogin();
   };
 
+  /** Resend verification for the account that just successfully passed password sign-in. */
+  const handleResendVerification = async () => {
+    if (!verificationUser) return;
+    setAuthMessage('');
+    setAuthError(false);
+    setIsWorking(true);
+    try {
+      await sendEmailVerification(verificationUser);
+      setAuthMessage('A new verification link has been sent. Check your inbox and spam folder.');
+    } catch (error) {
+      setAuthMessage(error.message || 'Could not resend the verification email. Please try again.');
+      setAuthError(true);
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
   /** Sign in with email after confirming the address is verified. */
   const handleEmailSubmit = async (event) => {
     event.preventDefault();
     setAuthMessage('');
     setAuthError(false);
+    setVerificationUser(null);
     setIsWorking(true);
 
     try {
       const credential = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
+      await reload(credential.user);
       if (!credential.user.emailVerified) {
-        setAuthMessage('Please verify your email address before signing in. Check your inbox for the verification link.');
-        setAuthError(true);
+        clearUserProfile();
+        setVerificationUser(credential.user);
+        try {
+          await sendEmailVerification(credential.user);
+          setAuthMessage('Your email is not verified. We sent a verification link; check your inbox and spam folder before signing in.');
+          setAuthError(false);
+        } catch (error) {
+          setAuthMessage(getFirebaseAuthErrorMessage(
+            error,
+            'Your email is not verified, and we could not send a verification link. Try resending it below.',
+          ));
+          setAuthError(true);
+        }
         return;
       }
-      const user = await loginFirebaseUser(await credential.user.getIdToken());
+      const user = await loginFirebaseUser(await credential.user.getIdToken(true));
       const dashboard = user.role === 'owner' ? '/owner' : user.role === 'admin' ? '/admin' : '/tenant/dashboard';
       navigate(returnTo === '/' ? dashboard : returnTo, { replace: true });
     } catch (error) {
@@ -220,6 +252,16 @@ function Login() {
             >
               {authMessage}
             </p>
+          )}
+          {verificationUser && (
+            <button
+              className="auth-link-button"
+              type="button"
+              onClick={handleResendVerification}
+              disabled={isWorking}
+            >
+              {isWorking ? 'Sending…' : 'Resend verification email'}
+            </button>
           )}
 
           {!showPasswordReset && (

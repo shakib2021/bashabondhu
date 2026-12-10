@@ -11,7 +11,12 @@ import {
   getMyContactRequest,
   getOwnerContactDetails,
 } from '../../utils/propertyApi';
-import { createVisitRequest, getMyVisitRequest } from '../../utils/visitRequestApi';
+import {
+  createVisitRequest,
+  getMyVisitRequest,
+  getOwnerVisitRequests,
+  updateVisitRequest,
+} from '../../utils/visitRequestApi';
 import { getMyMarketplaceItems, respondToMarketplaceOffer } from '../../utils/marketplaceApi';
 import '../../components/common/Chat.css';
 
@@ -58,6 +63,7 @@ function ChatInbox() {
   const [visitDateTime, setVisitDateTime] = useState('');
   const [visitRequestError, setVisitRequestError] = useState('');
   const [isRequestingVisit, setIsRequestingVisit] = useState(false);
+  const [updatingVisitRequestId, setUpdatingVisitRequestId] = useState('');
   const [marketplaceOffers, setMarketplaceOffers] = useState([]);
   const [marketplaceOffersLoading, setMarketplaceOffersLoading] = useState(false);
   const [marketplaceOffersError, setMarketplaceOffersError] = useState('');
@@ -69,6 +75,7 @@ function ChatInbox() {
   const visitRequestVersionRef = useRef(0);
   const session = getStoredUser();
   const isTenant = (session?.role || session?.accountType) === 'tenant';
+  const isOwner = (session?.role || session?.accountType) === 'owner';
   // The URL is the source of truth for the selected thread, so notifications can deep-link here.
   const requestedConversationId = searchParams.get('conversation');
   const activeChat = chats.find((chat) => chat.id === requestedConversationId) || null;
@@ -207,22 +214,17 @@ function ChatInbox() {
   useEffect(() => {
     if (!activeChatId || activeChat?.listingType !== 'property' || !isTenant) {
       contactRequestVersionRef.current += 1;
-      visitRequestVersionRef.current += 1;
       setContactRequest(null);
       setContactRequestError('');
       setOwnerContact(null);
       setOwnerContactError('');
-      setVisitRequest(null);
-      setVisitRequestError('');
       return undefined;
     }
 
     let isMounted = true;
     const contactRequestVersion = contactRequestVersionRef.current + 1;
-    const visitRequestVersion = visitRequestVersionRef.current + 1;
     // Version checks prevent a slower response for the previous chat from replacing the current one.
     contactRequestVersionRef.current = contactRequestVersion;
-    visitRequestVersionRef.current = visitRequestVersion;
     setContactRequest(null);
     setContactRequestError('');
     setOwnerContact(null);
@@ -238,23 +240,66 @@ function ChatInbox() {
           setContactRequestError(loadError.message || 'Could not load your contact request.');
         }
       });
-    setVisitRequest(null);
-    setVisitRequestError('');
-    getMyVisitRequest(activeChat.listingId)
-      .then((request) => {
-        if (isMounted && visitRequestVersionRef.current === visitRequestVersion) {
-          setVisitRequest(request);
-        }
-      })
-      .catch((loadError) => {
-        if (isMounted && visitRequestVersionRef.current === visitRequestVersion) {
-          setVisitRequestError(loadError.message || 'Could not load your visit request.');
-        }
-      });
     return () => {
-      isMounted = false;
+    isMounted = false;
     };
   }, [activeChatId, activeChat?.listingId, activeChat?.listingType, isTenant]);
+
+  useEffect(() => {
+    if (!activeChatId
+    || activeChat?.listingType !== 'property'
+    || (!isTenant && !isOwner)) {
+    visitRequestVersionRef.current += 1;
+    setVisitRequest(null);
+    setVisitRequestError('');
+    setUpdatingVisitRequestId('');
+    return undefined;
+    }
+
+    let isMounted = true;
+    visitRequestVersionRef.current += 1;
+    setVisitRequest(null);
+    setVisitRequestError('');
+
+    const loadVisitRequest = async () => {
+    const requestVersion = visitRequestVersionRef.current;
+    try {
+      let request;
+      if (isTenant) {
+        request = await getMyVisitRequest(activeChat.listingId);
+      } else {
+        const requests = await getOwnerVisitRequests();
+        request = requests.find((item) => (
+          String(item.property?._id) === String(activeChat.listingId)
+          && String(item.requesterId) === String(activeChat.otherParticipant.id)
+        )) || null;
+      }
+      if (isMounted && visitRequestVersionRef.current === requestVersion) {
+        setVisitRequest(request);
+        setVisitRequestError('');
+      }
+    } catch (loadError) {
+      if (isMounted && visitRequestVersionRef.current === requestVersion) {
+        setVisitRequestError(loadError.message || 'Could not load this visit request.');
+      }
+    }
+    };
+
+    loadVisitRequest();
+    const intervalId = window.setInterval(loadVisitRequest, 15000);
+    return () => {
+      isMounted = false;
+    visitRequestVersionRef.current += 1;
+    window.clearInterval(intervalId);
+    };
+  }, [
+    activeChatId,
+    activeChat?.listingId,
+    activeChat?.listingType,
+    activeChat?.otherParticipant.id,
+    isOwner,
+    isTenant,
+  ]);
 
   useEffect(() => {
     if (!activeChatId
@@ -392,6 +437,32 @@ function ChatInbox() {
       }
     } finally {
       setIsRequestingVisit(false);
+    }
+  };
+
+  /** Save the owner's decision for the request tied to this conversation. */
+  const handleVisitDecision = async (status) => {
+    if (!activeChat || !visitRequest) return;
+
+    const conversationId = activeChat.id;
+    const requestVersion = visitRequestVersionRef.current + 1;
+    visitRequestVersionRef.current = requestVersion;
+    setUpdatingVisitRequestId(visitRequest._id);
+    setVisitRequestError('');
+    try {
+      const updatedRequest = await updateVisitRequest(visitRequest._id, status);
+      if (
+        activeChatIdRef.current === conversationId
+        && visitRequestVersionRef.current === requestVersion
+      ) {
+        setVisitRequest((current) => ({ ...current, ...updatedRequest }));
+      }
+    } catch (requestError) {
+      if (activeChatIdRef.current === conversationId) {
+        setVisitRequestError(requestError.message || 'Could not update this visit request.');
+      }
+    } finally {
+      if (activeChatIdRef.current === conversationId) setUpdatingVisitRequestId('');
     }
   };
 
@@ -564,11 +635,19 @@ function ChatInbox() {
                       {contactRequestError && <p className="chat-error" role="alert">{contactRequestError}</p>}
                     </section>
                   )}
-                  {activeChat.listingType === 'property' && isTenant && (
+                  {activeChat.listingType === 'property' && (isTenant || isOwner) && (
                     <section className="chat-visit-request" aria-labelledby="chat-visit-request-title">
                       <div>
-                        <strong id="chat-visit-request-title">Request a property visit</strong>
-                        <p>Choose a date and time to ask the owner about a visit.</p>
+                        <strong id="chat-visit-request-title">
+                          {isTenant ? 'Request a property visit' : 'Property visit request'}
+                        </strong>
+                        <p>
+                          {isTenant
+                            ? 'Choose a date and time to ask the owner about a visit.'
+                            : visitRequest
+                              ? `${visitRequest.requesterName} requested a visit.`
+                              : 'Visit requests from this renter will appear here.'}
+                        </p>
                       </div>
                       {visitRequest && (
                         <div className={`chat-visit-state${visitRequest.status === 'accepted' ? ' is-accepted' : ''}`}>
@@ -576,7 +655,7 @@ function ChatInbox() {
                           <time dateTime={visitRequest.visitAt}>{formatVisitTime(visitRequest.visitAt)}</time>
                         </div>
                       )}
-                      {(!visitRequest || visitRequest.status === 'rejected') && (
+                      {isTenant && (!visitRequest || visitRequest.status === 'rejected') && (
                         <form onSubmit={handleVisitRequest}>
                           <label htmlFor="chat-visit-date-time">Requested date and time</label>
                           <input
@@ -595,6 +674,25 @@ function ChatInbox() {
                                 : 'Request visit'}
                           </button>
                         </form>
+                      )}
+                      {isOwner && visitRequest?.status === 'pending' && (
+                        <div className="chat-visit-actions">
+                          <button
+                            type="button"
+                            disabled={updatingVisitRequestId === visitRequest._id}
+                            onClick={() => handleVisitDecision('accepted')}
+                          >
+                            {updatingVisitRequestId === visitRequest._id ? 'Updating…' : 'Accept'}
+                          </button>
+                          <button
+                            className="is-secondary"
+                            type="button"
+                            disabled={updatingVisitRequestId === visitRequest._id}
+                            onClick={() => handleVisitDecision('rejected')}
+                          >
+                            Reject
+                          </button>
+                        </div>
                       )}
                       {visitRequestError && <p className="chat-error" role="alert">{visitRequestError}</p>}
                     </section>

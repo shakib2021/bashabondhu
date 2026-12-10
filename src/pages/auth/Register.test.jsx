@@ -11,6 +11,7 @@ import { useGoogleLogin } from '@react-oauth/google';
 import { getFirebaseAuth } from '../../firebase';
 import { registerFirebaseUser } from '../../utils/firebaseAuth';
 import { registerGoogleUser } from '../../utils/googleOAuth';
+import { clearUserProfile } from '../../utils/authStorage';
 import Register from './Register';
 
 const mocks = vi.hoisted(() => ({
@@ -42,6 +43,10 @@ vi.mock('../../utils/firebaseAuth', () => ({
 
 vi.mock('../../utils/googleOAuth', () => ({
   registerGoogleUser: vi.fn(),
+}));
+
+vi.mock('../../utils/authStorage', () => ({
+  clearUserProfile: vi.fn(),
 }));
 
 function renderRegister() {
@@ -106,10 +111,8 @@ test('resends verification and completes registration after the email is verifie
   fireEvent.click(screen.getByRole('button', { name: 'Create account with email' }));
 
   expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
-  expect(sendEmailVerification).toHaveBeenCalledWith(
-    user,
-    { url: `${window.location.origin}/register` },
-  );
+  expect(clearUserProfile).toHaveBeenCalledOnce();
+  expect(sendEmailVerification).toHaveBeenCalledWith(user);
   fireEvent.click(screen.getByRole('button', { name: 'Resend verification email' }));
   expect(await screen.findByRole('status')).toHaveTextContent(/new verification link has been sent/i);
 
@@ -120,34 +123,50 @@ test('resends verification and completes registration after the email is verifie
   expect(registerFirebaseUser).toHaveBeenCalledWith('owner', 'firebase-token', { fullName: 'Rina Owner' });
 });
 
-test('lets an existing unverified account sign in to continue registration', async () => {
+test('resends verification for an existing unverified account without logging in', async () => {
   const user = {
     email: 'owner@example.com',
     emailVerified: false,
   };
-  const verifiedCredential = {
+  const existingCredential = {
     user: {
       email: user.email,
-      emailVerified: true,
-      getIdToken: vi.fn().mockResolvedValue('existing-token'),
+      emailVerified: false,
     },
   };
   getFirebaseAuth.mockReturnValue({ currentUser: user });
   createUserWithEmailAndPassword.mockRejectedValue({ code: 'auth/email-already-in-use' });
-  signInWithEmailAndPassword.mockResolvedValue(verifiedCredential);
-  registerFirebaseUser.mockResolvedValue({ role: 'tenant' });
+  signInWithEmailAndPassword.mockResolvedValue(existingCredential);
+  sendEmailVerification.mockResolvedValue();
 
   renderRegister();
   fillRegistration({ accountType: 'tenant' });
   fireEvent.click(screen.getByRole('button', { name: 'Create account with email' }));
 
-  expect(await screen.findByRole('heading', { name: 'Tenant dashboard' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
   expect(signInWithEmailAndPassword).toHaveBeenCalledWith(
     { currentUser: user },
     'owner@example.com',
     'secret123',
   );
-  expect(registerFirebaseUser).toHaveBeenCalledWith('tenant', 'existing-token', { fullName: 'Rina Owner' });
+  expect(reload).toHaveBeenCalledWith(existingCredential.user);
+  expect(sendEmailVerification).toHaveBeenCalledWith(existingCredential.user);
+  expect(registerFirebaseUser).not.toHaveBeenCalled();
+});
+
+test('does not silently sign in an existing verified account from registration', async () => {
+  createUserWithEmailAndPassword.mockRejectedValue({ code: 'auth/email-already-in-use' });
+  signInWithEmailAndPassword.mockResolvedValue({
+    user: { email: 'owner@example.com', emailVerified: true },
+  });
+
+  renderRegister();
+  fillRegistration();
+  fireEvent.click(screen.getByRole('button', { name: 'Create account with email' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(/already has a verified account/i);
+  expect(registerFirebaseUser).not.toHaveBeenCalled();
+  expect(sendEmailVerification).not.toHaveBeenCalled();
 });
 
 test.each([

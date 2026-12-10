@@ -1,11 +1,12 @@
 import { vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { reload, sendEmailVerification, signInWithEmailAndPassword } from 'firebase/auth';
 import { useGoogleLogin } from '@react-oauth/google';
 import { getFirebaseAuth } from '../../firebase';
 import { loginFirebaseUser, requestPasswordReset } from '../../utils/firebaseAuth';
 import { loginGoogleUser } from '../../utils/googleOAuth';
+import { clearUserProfile } from '../../utils/authStorage';
 import Login from './Login';
 
 const mocks = vi.hoisted(() => ({
@@ -14,6 +15,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('firebase/auth', () => ({
+  reload: vi.fn(),
+  sendEmailVerification: vi.fn(),
   signInWithEmailAndPassword: vi.fn(),
 }));
 
@@ -38,6 +41,10 @@ vi.mock('../../utils/googleOAuth', () => ({
   loginGoogleUser: vi.fn(),
 }));
 
+vi.mock('../../utils/authStorage', () => ({
+  clearUserProfile: vi.fn(),
+}));
+
 function renderLogin(initialEntries = [{ pathname: '/login', state: { from: '/owner' } }]) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
@@ -54,6 +61,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.googleOptions = null;
   getFirebaseAuth.mockReturnValue({ auth: 'firebase' });
+  reload.mockResolvedValue();
   process.env.REACT_APP_GOOGLE_CLIENT_ID = 'test-client-id';
 });
 
@@ -78,15 +86,24 @@ test('signs in verified email users and returns them to their requested page', a
 });
 
 test('blocks unverified email accounts before logging in to the app', async () => {
-  signInWithEmailAndPassword.mockResolvedValue({ user: { emailVerified: false } });
+  const user = { emailVerified: false };
+  signInWithEmailAndPassword.mockResolvedValue({ user });
+  sendEmailVerification.mockResolvedValue();
 
   renderLogin();
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'tenant@example.com' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in with email' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(/verify your email address/i);
+  expect(await screen.findByRole('status')).toHaveTextContent(/we sent a verification link/i);
   expect(loginFirebaseUser).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledWith(user);
+  expect(clearUserProfile).toHaveBeenCalledOnce();
+  expect(sendEmailVerification).toHaveBeenCalledWith(user);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Resend verification email' }));
+  expect(await screen.findByRole('status')).toHaveTextContent(/new verification link has been sent/i);
+  expect(sendEmailVerification).toHaveBeenCalledTimes(2);
 });
 
 test('sends a password reset to the normalized email and returns to login', async () => {

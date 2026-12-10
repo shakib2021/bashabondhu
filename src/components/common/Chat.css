@@ -526,7 +526,8 @@
   outline-offset: 2px;
 }
 
-.chat-visit-request form button {
+.chat-visit-request form button,
+.chat-visit-actions button {
   min-height: 34px;
   padding: 0 10px;
   border: 0;
@@ -539,7 +540,19 @@
   font-weight: 700;
 }
 
-.chat-visit-request form button:disabled {
+.chat-visit-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.chat-visit-actions button.is-secondary {
+  border: 1px solid #dfe8df;
+  background: #fff;
+  color: #53665a;
+}
+
+.chat-visit-request form button:disabled,
+.chat-visit-actions button:disabled {
   cursor: wait;
   opacity: .6;
 }
@@ -758,6 +771,10 @@
   }
 
   .chat-visit-request form {
+    flex-wrap: wrap;
+  }
+
+  .chat-visit-actions {
     flex-wrap: wrap;
   }
 

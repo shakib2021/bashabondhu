@@ -13,6 +13,7 @@ import { getSafeReturnTo } from '../../utils/authNavigation';
 import { registerFirebaseUser } from '../../utils/firebaseAuth';
 import { registerGoogleUser } from '../../utils/googleOAuth';
 import { getFirebaseAuth } from '../../firebase';
+import { clearUserProfile } from '../../utils/authStorage';
 import './Register.css';
 
 /** Render account registration, including email verification and Google sign-up. */
@@ -72,10 +73,8 @@ function Register() {
     googleLogin();
   };
 
-  /** Send verification mail back to this registration page. */
-  const sendVerificationEmail = (user) => sendEmailVerification(user, {
-    url: `${window.location.origin}/register`,
-  });
+  /** Send a Firebase verification link without requiring an authorized continue URL. */
+  const sendVerificationEmail = (user) => sendEmailVerification(user);
 
   /** Create the app profile for a verified Firebase identity and continue navigation. */
   const completeFirebaseRegistration = async (user) => {
@@ -156,18 +155,25 @@ function Register() {
     try {
       const auth = getFirebaseAuth();
       let credential;
+      let isExistingFirebaseAccount = false;
       try {
         credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
       } catch (error) {
         if (error.code !== 'auth/email-already-in-use') {
           throw error;
         }
-        // Verify control of an existing address before continuing the registration flow.
+        isExistingFirebaseAccount = true;
         credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+        await reload(credential.user);
+      }
+
+      if (isExistingFirebaseAccount && credential.user.emailVerified) {
+        throw new Error('This email already has a verified account. Please sign in instead.');
       }
 
       // Registration is complete only after the account's email has been verified.
-      if (!credential.user.emailVerified) {
+      if (!isExistingFirebaseAccount || !credential.user.emailVerified) {
+        clearUserProfile();
         setPendingVerification(true);
         await sendVerificationEmail(credential.user);
         setAuthMessage('We sent a verification link to your email. Verify your address, then select “I’ve verified my email”.');

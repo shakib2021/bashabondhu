@@ -16,8 +16,19 @@ const marketplaceItems = [];
 const UserModel = {
   async findOne(query) {
     return [...users.values()].find((user) => (
-      Object.entries(query).every(([field, value]) => user[field] === value)
+      Object.entries(query).every(([field, value]) => (
+        value?.$ne ? user[field] !== value.$ne : user[field] === value
+      ))
     )) || null;
+  },
+  async deleteOne(query) {
+    const user = [...users.values()].find((candidate) => (
+      Object.entries(query).every(([field, value]) => (
+        value?.$ne ? candidate[field] !== value.$ne : candidate[field] === value
+      ))
+    ));
+    if (user) users.delete(String(user._id));
+    return { deletedCount: user ? 1 : 0 };
   },
   findById(id) {
     const user = users.get(String(id)) || null;
@@ -202,6 +213,7 @@ function createTestApp() {
         Object.assign(verification, update.$set);
         return verification;
       },
+      async deleteMany() {},
     },
     PropertyImageModel: {
       async create(fields) {
@@ -256,6 +268,7 @@ function createTestApp() {
         Object.assign(report, update.$set);
         return report;
       },
+      async deleteMany() {},
     },
     MarketplaceItemModel: {
       find(query = {}) {
@@ -268,6 +281,9 @@ function createTestApp() {
             return this;
           },
           limit() {
+            return this;
+          },
+          select() {
             return this;
           },
           populate() {
@@ -294,6 +310,7 @@ function createTestApp() {
         if (index < 0) return null;
         return marketplaceItems.splice(index, 1)[0];
       },
+      async deleteMany() {},
     },
     AccommodationModel: {
       async countDocuments() {
@@ -319,6 +336,9 @@ function createTestApp() {
             return this;
           },
           limit() {
+            return this;
+          },
+          select() {
             return this;
           },
           populate() {
@@ -381,6 +401,7 @@ function createTestApp() {
         if (index < 0) return null;
         return properties.splice(index, 1)[0];
       },
+      async deleteMany() {},
       async findOneAndUpdate(query, update) {
         const property = properties.find((item) => Object.entries(query).every(([field, value]) => {
           if (field === '_id') return String(item._id) === String(value);
@@ -524,6 +545,22 @@ function createTestApp() {
         fullName: isExistingUser ? 'Existing User' : 'New User',
         emailVerified: !isUnverifiedUser,
       };
+    },
+    ConversationModel: {
+      find() {
+        return {
+          select() {
+            return this;
+          },
+          async lean() {
+            return [];
+          },
+        };
+      },
+      async deleteMany() {},
+    },
+    ChatMessageModel: {
+      async deleteMany() {},
     },
     tokenSigner: () => 'signed-test-token',
     tokenVerifier: (token) => {
@@ -1070,6 +1107,27 @@ test('admins can issue written warnings and view private user details with posts
     .get(`/api/admin/users/${userId}`)
     .set('Authorization', 'Bearer tenant-test-token');
   assert.equal(forbiddenDetails.status, 403);
+});
+
+test('deletes a Firebase-backed user from the application database', async () => {
+  const userId = '650000000000000000000092';
+  testApp = createTestApp();
+  users.set(userId, {
+    _id: userId,
+    fullName: 'Firebase Member',
+    email: 'firebase-member@example.com',
+    role: 'tenant',
+    authProvider: 'firebase',
+    firebaseUid: 'firebase-auth-uid',
+    accountStatus: 'active',
+  });
+
+  const response = await request(testApp)
+    .delete(`/api/admin/users/${userId}`)
+    .set('Authorization', 'Bearer signed-test-token');
+
+  assert.equal(response.status, 200);
+  assert.equal(users.has(userId), false);
 });
 
 test('creates an owner listing with verified email and an unrated default', async () => {
@@ -1679,6 +1737,7 @@ test('lets tenants request a future property visit and receive the owner decisio
     .set('Authorization', 'Bearer owner-test-token');
   assert.equal(ownerRequests.status, 200);
   assert.equal(ownerRequests.body.visitRequests.length, 1);
+  assert.equal(ownerRequests.body.visitRequests[0].requesterId, 'tenant-user');
   assert.equal(ownerRequests.body.visitRequests[0].requesterEmail, 'tenant@example.com');
   assert.equal(new Date(ownerRequests.body.visitRequests[0].visitAt).toISOString(), visitAt);
 
