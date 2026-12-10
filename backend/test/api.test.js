@@ -1650,6 +1650,7 @@ test('lets tenants request contact and owners decide with the listing identified
   assert.equal(ownerRequests.body.contactRequests.length, 1);
   assert.equal(ownerRequests.body.contactRequests[0].property.title, 'Dhanmondi room');
   assert.equal(ownerRequests.body.contactRequests[0].requesterEmail, 'tenant@example.com');
+  assert.equal(ownerRequests.body.contactRequests[0].requesterId, 'tenant-user');
 
   const requestId = ownerRequests.body.contactRequests[0]._id;
   const rejectedByTenant = await request(testApp)

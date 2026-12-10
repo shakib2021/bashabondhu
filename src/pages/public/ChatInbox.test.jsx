@@ -12,6 +12,7 @@ import {
   getOwnerVisitRequests,
   updateVisitRequest,
 } from '../../utils/visitRequestApi';
+import { getOwnerContactRequests, updateContactRequest } from '../../utils/contactRequestApi';
 import {
   getMyMarketplaceItems,
   getMyMarketplaceOffers,
@@ -51,6 +52,10 @@ vi.mock('../../utils/visitRequestApi', () => ({
   getOwnerVisitRequests: vi.fn(),
   updateVisitRequest: vi.fn(),
 }));
+vi.mock('../../utils/contactRequestApi', () => ({
+  getOwnerContactRequests: vi.fn(),
+  updateContactRequest: vi.fn(),
+}));
 vi.mock('../../utils/marketplaceApi', () => ({
   getMyMarketplaceItems: vi.fn(),
   getMyMarketplaceOffers: vi.fn(),
@@ -68,6 +73,8 @@ beforeEach(() => {
   getMyVisitRequest.mockResolvedValue(null);
   getOwnerVisitRequests.mockResolvedValue([]);
   updateVisitRequest.mockResolvedValue({});
+  getOwnerContactRequests.mockResolvedValue([]);
+  updateContactRequest.mockResolvedValue({});
   getMyMarketplaceItems.mockResolvedValue([]);
   getMyMarketplaceOffers.mockResolvedValue([]);
   markMarketplaceItemSold.mockResolvedValue({});
@@ -279,6 +286,49 @@ test('shows owner contact details in chat after a request is accepted', async ()
 
   expect(await screen.findByText('owner@example.com')).toHaveAttribute('href', 'mailto:owner@example.com');
   expect(screen.getByText('+880123456789')).toHaveAttribute('href', 'tel:+880123456789');
+});
+
+test.each([
+  ['Accept', 'accepted'],
+  ['Reject', 'rejected'],
+])('lets the property owner %s a contact request in its conversation', async (action, status) => {
+  getStoredUser.mockReturnValue({ id: 'owner-id', token: 'owner-token', role: 'owner' });
+  getMyChats.mockResolvedValue([{
+    id: 'conversation-1',
+    listingType: 'property',
+    listingId: 'property-1',
+    listingTitle: 'Sunny apartment',
+    otherParticipant: { id: 'tenant-id', fullName: 'Home Seeker' },
+    lastMessage: 'Please share your contact details.',
+    unreadCount: 0,
+  }]);
+  getOwnerContactRequests.mockResolvedValue([{
+    _id: 'contact-request-1',
+    requesterId: 'tenant-id',
+    requesterName: 'Home Seeker',
+    status: 'pending',
+    property: { _id: 'property-1' },
+  }]);
+  updateContactRequest.mockResolvedValue({
+    _id: 'contact-request-1',
+    status,
+  });
+
+  render(
+    <MemoryRouter initialEntries={['/messages?conversation=conversation-1']}>
+      <Routes>
+        <Route path="/messages" element={<ChatInbox />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText('Home Seeker requested your contact details.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: action }));
+
+  await waitFor(() => {
+    expect(updateContactRequest).toHaveBeenCalledWith('contact-request-1', status);
+    expect(screen.getByText(`Contact request ${status}`)).toBeInTheDocument();
+  });
 });
 
 test('lets a tenant request a property visit from the conversation', async () => {

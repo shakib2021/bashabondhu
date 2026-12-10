@@ -1763,6 +1763,7 @@ function createApp({
       const contactRequests = properties.flatMap((property) => (
         (property.contactRequests || []).map((contactRequest) => ({
           _id: contactRequest._id,
+          requesterId: String(contactRequest.userId),
           status: contactRequest.status,
           requesterName: contactRequest.requesterName,
           requesterEmail: contactRequest.requesterEmail,

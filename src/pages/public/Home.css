@@ -743,6 +743,16 @@
   transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
 }
 
+.home-card:has(.listing-report-dialog) {
+  z-index: 6;
+  overflow: visible;
+}
+
+.home-card-art:has(.listing-report-dialog) {
+  z-index: 6;
+  overflow: visible;
+}
+
 .home-card-link {
   display: block;
   min-width: 0;

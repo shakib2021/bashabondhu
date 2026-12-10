@@ -11,6 +11,7 @@ import {
   getMyContactRequest,
   getOwnerContactDetails,
 } from '../../utils/propertyApi';
+import { getOwnerContactRequests, updateContactRequest } from '../../utils/contactRequestApi';
 import {
   createVisitRequest,
   getMyVisitRequest,
@@ -56,6 +57,7 @@ function ChatInbox() {
   const [contactRequest, setContactRequest] = useState(null);
   const [contactRequestError, setContactRequestError] = useState('');
   const [isRequestingContact, setIsRequestingContact] = useState(false);
+  const [updatingContactRequestId, setUpdatingContactRequestId] = useState('');
   const [ownerContact, setOwnerContact] = useState(null);
   const [ownerContactError, setOwnerContactError] = useState('');
   const [isLoadingOwnerContact, setIsLoadingOwnerContact] = useState(false);
@@ -212,12 +214,17 @@ function ChatInbox() {
   }, [refreshChats, session?.token]);
 
   useEffect(() => {
-    if (!activeChatId || activeChat?.listingType !== 'property' || !isTenant) {
+    if (
+      !activeChatId
+      || activeChat?.listingType !== 'property'
+      || (!isTenant && !isOwner)
+    ) {
       contactRequestVersionRef.current += 1;
       setContactRequest(null);
       setContactRequestError('');
       setOwnerContact(null);
       setOwnerContactError('');
+      setUpdatingContactRequestId('');
       return undefined;
     }
 
@@ -229,21 +236,45 @@ function ChatInbox() {
     setContactRequestError('');
     setOwnerContact(null);
     setOwnerContactError('');
-    getMyContactRequest(activeChat.listingId)
-      .then((request) => {
-        if (isMounted && contactRequestVersionRef.current === contactRequestVersion) {
-          setContactRequest(request);
+    const loadContactRequest = async () => {
+      const requestVersion = contactRequestVersionRef.current;
+      try {
+        let request;
+        if (isTenant) {
+          request = await getMyContactRequest(activeChat.listingId);
+        } else {
+          const requests = await getOwnerContactRequests();
+          request = requests.find((item) => (
+            String(item.property?._id) === String(activeChat.listingId)
+            && String(item.requesterId) === String(activeChat.otherParticipant.id)
+          )) || null;
         }
-      })
-      .catch((loadError) => {
-        if (isMounted && contactRequestVersionRef.current === contactRequestVersion) {
+        if (isMounted && contactRequestVersionRef.current === requestVersion) {
+          setContactRequest(request);
+          setContactRequestError('');
+        }
+      } catch (loadError) {
+        if (isMounted && contactRequestVersionRef.current === requestVersion) {
           setContactRequestError(loadError.message || 'Could not load your contact request.');
         }
-      });
-    return () => {
-    isMounted = false;
+      }
     };
-  }, [activeChatId, activeChat?.listingId, activeChat?.listingType, isTenant]);
+
+    loadContactRequest();
+    const intervalId = window.setInterval(loadContactRequest, 15000);
+    return () => {
+      isMounted = false;
+      contactRequestVersionRef.current += 1;
+      window.clearInterval(intervalId);
+    };
+  }, [
+    activeChatId,
+    activeChat?.listingId,
+    activeChat?.listingType,
+    activeChat?.otherParticipant.id,
+    isOwner,
+    isTenant,
+  ]);
 
   useEffect(() => {
     if (!activeChatId
@@ -485,6 +516,31 @@ function ChatInbox() {
     }
   };
 
+  /** Save the owner's decision for the request tied to this conversation. */
+  const handleContactDecision = async (status) => {
+    if (!activeChat || !contactRequest) return;
+    const conversationId = activeChat.id;
+    const requestVersion = contactRequestVersionRef.current + 1;
+    contactRequestVersionRef.current = requestVersion;
+    setUpdatingContactRequestId(contactRequest._id);
+    setContactRequestError('');
+    try {
+      const updatedRequest = await updateContactRequest(contactRequest._id, status);
+      if (
+        activeChatIdRef.current === conversationId
+        && contactRequestVersionRef.current === requestVersion
+      ) {
+        setContactRequest((current) => ({ ...current, ...updatedRequest }));
+      }
+    } catch (requestError) {
+      if (activeChatIdRef.current === conversationId) {
+        setContactRequestError(requestError.message || 'Could not update this contact request.');
+      }
+    } finally {
+      if (activeChatIdRef.current === conversationId) setUpdatingContactRequestId('');
+    }
+  };
+
   /** Record a seller decision and update offers only if this thread is still active. */
   const handleMarketplaceOfferResponse = async (offerId, responseStatus) => {
     if (!activeChat) return;
@@ -593,13 +649,21 @@ function ChatInbox() {
                       </Link>
                     </div>
                   </header>
-                  {activeChat.listingType === 'property' && isTenant && (
+                  {activeChat.listingType === 'property' && (isTenant || isOwner) && (
                     <section className="chat-contact-request" aria-labelledby="chat-contact-request-title">
                       <div>
-                        <strong id="chat-contact-request-title">Request owner contact details</strong>
-                        <p>Ask the owner to share their contact information.</p>
+                        <strong id="chat-contact-request-title">
+                          {isTenant ? 'Request owner contact details' : 'Contact request'}
+                        </strong>
+                        <p>
+                          {isTenant
+                            ? 'Ask the owner to share their contact information.'
+                            : contactRequest
+                              ? `${contactRequest.requesterName} requested your contact details.`
+                              : 'Contact requests from this renter will appear here.'}
+                        </p>
                       </div>
-                      {contactRequest?.status === 'pending' ? (
+                      {isTenant && (contactRequest?.status === 'pending' ? (
                         <span className="chat-contact-state">Request sent · awaiting response</span>
                       ) : contactRequest?.status === 'accepted' ? (
                         <div className="chat-owner-contact">
@@ -620,17 +684,48 @@ function ChatInbox() {
                           )}
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={isRequestingContact}
-                          onClick={handleContactRequest}
-                        >
-                          {isRequestingContact
-                            ? 'Sending…'
-                            : contactRequest?.status === 'rejected'
-                              ? 'Request contact again'
-                              : 'Request contact'}
-                        </button>
+                        <>
+                          {contactRequest?.status === 'rejected' && (
+                            <span className="chat-contact-state">Request rejected</span>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isRequestingContact}
+                            onClick={handleContactRequest}
+                          >
+                            {isRequestingContact
+                              ? 'Sending…'
+                              : contactRequest?.status === 'rejected'
+                                ? 'Request contact again'
+                                : 'Request contact'}
+                          </button>
+                        </>
+                      ))}
+                      {isOwner && contactRequest && (
+                        <>
+                          <span className={`chat-contact-state${contactRequest.status === 'accepted' ? ' is-accepted' : ''}`}>
+                            Contact request {contactRequest.status}
+                          </span>
+                          {contactRequest.status === 'pending' && (
+                            <div className="chat-contact-actions">
+                              <button
+                                type="button"
+                                disabled={updatingContactRequestId === contactRequest._id}
+                                onClick={() => handleContactDecision('accepted')}
+                              >
+                                {updatingContactRequestId === contactRequest._id ? 'Updating…' : 'Accept'}
+                              </button>
+                              <button
+                                className="is-secondary"
+                                type="button"
+                                disabled={updatingContactRequestId === contactRequest._id}
+                                onClick={() => handleContactDecision('rejected')}
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          )}
+                        </>
                       )}
                       {contactRequestError && <p className="chat-error" role="alert">{contactRequestError}</p>}
                     </section>
